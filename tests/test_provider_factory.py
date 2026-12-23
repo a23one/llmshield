@@ -13,7 +13,10 @@ Author: LLMShield by brainpolo, 2025-2026
 
 import unittest
 
+from parameterized import parameterized
+
 from llmshield import LLMShield
+from llmshield.providers.anthropic_provider import AnthropicProvider
 from llmshield.providers.base import BaseLLMProvider
 from llmshield.providers.cohere_provider import CohereProvider
 from llmshield.providers.default_provider import DefaultProvider
@@ -82,6 +85,23 @@ class TestProviderFactory(unittest.TestCase):
         )
         provider = get_provider(func)
         self.assertIsInstance(provider, DefaultProvider)
+
+    @parameterized.expand(
+        [
+            ("create_summary", lambda prompt: 0, "app", DefaultProvider),
+            ("parse", lambda message, **_: 0, "app", DefaultProvider),
+            ("ask", lambda prompt: 0, "my_claude_app", DefaultProvider),
+            ("create", lambda messages, **_: 0, "app", OpenAIProvider),
+            ("ask", lambda messages: 0, "my_claude_app", AnthropicProvider),
+        ]
+    )
+    def test_get_provider_for_functions_named_like_an_sdk(
+        self, name, function, module, expected
+    ):
+        """Test functions that take text are not taken for an SDK."""
+        function.__name__ = name
+        function.__module__ = module
+        self.assertIsInstance(get_provider(function), expected)
 
     def test_get_provider_no_provider_found_error(self):
         """Test RuntimeError when no provider can handle function."""

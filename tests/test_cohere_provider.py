@@ -8,16 +8,13 @@ Author: LLMShield by brainpolo, 2025-2026
 """
 
 import unittest
-from unittest.mock import Mock, patch
+from types import SimpleNamespace
+from unittest.mock import Mock
 
-import llmshield.providers.cohere_provider as cohere_mod
-from llmshield.detection_utils import (
-    extract_cohere_content,
-    extract_response_content,
-    is_cohere_response_like,
-)
+from llmshield.detection_utils import is_cohere_response_like
 from llmshield.providers.cohere_provider import CohereProvider
 from llmshield.uncloak_response import _uncloak_response
+from llmshield.uncloak_stream_response import get_chunk_text
 
 # Helper mock classes (plain classes to avoid Mock auto-attributes)
 
@@ -119,44 +116,42 @@ def _make_simple_response(text="Hello back"):
     )
 
 
+def _make_text_event(text):
+    """Create a stream event that carries text."""
+    message = SimpleNamespace(content=SimpleNamespace(text=text))
+    return SimpleNamespace(
+        type="content-delta", delta=SimpleNamespace(message=message)
+    )
+
+
 class TestCohereProviderCanHandle(unittest.TestCase):
     """Test CohereProvider.can_handle detection."""
 
     def test_cohere_module(self):
         """Test detection via cohere in module."""
         func = _make_cohere_func()
-        with patch.object(cohere_mod, "_HAS_COHERE", True):
-            self.assertTrue(CohereProvider.can_handle(func))
+        self.assertTrue(CohereProvider.can_handle(func))
 
     def test_cohere_submodule(self):
         """Test detection via cohere submodule."""
         func = Mock()
         func.__module__ = "cohere.v2.client"
         func.__qualname__ = "ClientV2.chat"
-        with patch.object(cohere_mod, "_HAS_COHERE", True):
-            self.assertTrue(CohereProvider.can_handle(func))
+        self.assertTrue(CohereProvider.can_handle(func))
 
     def test_non_cohere_function(self):
         """Test non-Cohere function is rejected."""
         func = Mock()
         func.__module__ = "openai.chat"
         func.__qualname__ = "Chat.create"
-        with patch.object(cohere_mod, "_HAS_COHERE", True):
-            self.assertFalse(CohereProvider.can_handle(func))
-
-    def test_without_sdk_installed(self):
-        """Test returns False when cohere not installed."""
-        func = _make_cohere_func()
-        with patch.object(cohere_mod, "_HAS_COHERE", False):
-            self.assertFalse(CohereProvider.can_handle(func))
+        self.assertFalse(CohereProvider.can_handle(func))
 
     def test_coherent_not_matched(self):
         """Test 'coherent' in module does not match."""
         func = Mock()
         func.__module__ = "myapp.coherent_utils"
         func.__qualname__ = "enforce_coherence"
-        with patch.object(cohere_mod, "_HAS_COHERE", True):
-            self.assertFalse(CohereProvider.can_handle(func))
+        self.assertFalse(CohereProvider.can_handle(func))
 
 
 class TestCohereProviderExecute(unittest.TestCase):
@@ -208,47 +203,9 @@ class TestCohereProviderExecute(unittest.TestCase):
         call_kwargs = self.mock_llm_func.call_args[1]
         self.assertEqual(call_kwargs["messages"], messages)
 
-    def test_execute_raw(self):
-        """Test raw execution without cloaking."""
-        provider = CohereProvider(self.mock_llm_func)
-        response = provider.execute_raw(
-            model="command-a-03-2025",
-            messages=[{"role": "user", "content": "Hello"}],
-        )
-        self.assertEqual(response, self.mock_response)
-        self.mock_llm_func.assert_called_once()
-
-    def test_execute_raw_strips_stream_kwarg(self):
-        """Test execute_raw removes stream before calling API."""
-        provider = CohereProvider(self.mock_llm_func)
-        provider.execute_raw(
-            model="command-a-03-2025",
-            messages=[{"role": "user", "content": "Hi"}],
-            stream=False,
-        )
-        call_kwargs = self.mock_llm_func.call_args[1]
-        self.assertNotIn("stream", call_kwargs)
-        self.assertNotIn("prompt", call_kwargs)
-
-    def test_execute_raw_builds_messages_from_prompt(self):
-        """Test execute_raw converts prompt kwarg to messages."""
-        provider = CohereProvider(self.mock_llm_func)
-        provider.execute_raw(
-            model="command-a-03-2025",
-            prompt="Hello world",
-        )
-        call_kwargs = self.mock_llm_func.call_args[1]
-        self.assertEqual(
-            call_kwargs["messages"],
-            [{"role": "user", "content": "Hello world"}],
-        )
-        self.assertNotIn("prompt", call_kwargs)
-
     def test_streaming_returns_generator(self):
         """Test streaming returns a generator."""
-        mock_event = Mock()
-        mock_event.type = "content-delta"
-        mock_event.delta.message.content.text = "Hello"
+        mock_event = _make_text_event("Hello")
         mock_stream_func = Mock(return_value=[mock_event])
 
         mock_client = Mock()
@@ -263,7 +220,7 @@ class TestCohereProviderExecute(unittest.TestCase):
             model="command-a-03-2025",
         )
         self.assertTrue(stream)
-        chunks = list(response)
+        chunks = [get_chunk_text(event) for event in response]
         self.assertEqual(chunks, ["Hello"])
 
     def test_streaming_fallback_no_stream_func(self):
@@ -306,14 +263,11 @@ class TestCohereProviderExecute(unittest.TestCase):
         self.assertNotIn("stream", call_kwargs)
 
     def test_streaming_skips_non_content_events(self):
-        """Test streaming skips non-content-delta events."""
+        """Test only content-delta events have text."""
         events = [
-            Mock(type="message-start"),
-            Mock(
-                type="content-delta",
-                delta=Mock(message=Mock(content=Mock(text="Hello"))),
-            ),
-            Mock(type="message-end"),
+            SimpleNamespace(type="message-start"),
+            _make_text_event("Hello"),
+            SimpleNamespace(type="message-end"),
         ]
         mock_stream_func = Mock(return_value=events)
         mock_client = Mock()
@@ -327,17 +281,17 @@ class TestCohereProviderExecute(unittest.TestCase):
             model="command-a-03-2025",
         )
         self.assertTrue(stream)
-        chunks = list(response)
-        self.assertEqual(chunks, ["Hello"])
+        chunks = [get_chunk_text(event) for event in response]
+        self.assertEqual(chunks, ["", "Hello", ""])
 
     def test_stream_func_not_callable(self):
-        """Test _get_stream_func returns None for non-callable."""
+        """Test a chat_stream that is not callable is ignored."""
         mock_client = Mock()
         mock_client.chat_stream = "not_callable"
         self.mock_llm_func.__self__ = mock_client
 
         provider = CohereProvider(self.mock_llm_func)
-        self.assertIsNone(provider._get_stream_func())
+        self.assertIsNone(provider._chat_stream)
 
     def test_closure_discovery_finds_stream_func(self):
         """Test closure-walk discovery when __self__ is absent."""
@@ -373,7 +327,7 @@ class TestCohereProviderExecute(unittest.TestCase):
         outer.__module__ = "cohere.client"
 
         provider = CohereProvider(outer)
-        self.assertIsNotNone(provider._get_stream_func())
+        self.assertIsNotNone(provider._chat_stream)
 
     def test_closure_walk_returns_none_when_no_client(self):
         """Test closure walk returns None for plain functions."""
@@ -384,7 +338,7 @@ class TestCohereProviderExecute(unittest.TestCase):
 
         plain_func.__module__ = "cohere.v2.client"
         provider = CohereProvider(plain_func)
-        self.assertIsNone(provider._get_stream_func())
+        self.assertIsNone(provider._chat_stream)
 
     def test_prepare_does_not_set_stream_param(self):
         """Test prepare methods do not set stream in output."""
@@ -462,43 +416,6 @@ class TestCohereResponseDetection(unittest.TestCase):
     def test_string_not_detected(self):
         """Test plain string not detected as Cohere."""
         self.assertFalse(is_cohere_response_like("hello"))
-
-    def test_extract_cohere_content(self):
-        """Test content extraction from Cohere response."""
-        resp = _make_simple_response("Hello world")
-        self.assertEqual(extract_cohere_content(resp), "Hello world")
-
-    def test_extract_cohere_content_multi_block(self):
-        """Test extraction joins all text blocks."""
-        blocks = [
-            MockCohereContentBlock(text="Hello"),
-            MockCohereContentBlock(text="world"),
-        ]
-        msg = MockCohereMessage(content=blocks)
-        resp = MockCohereResponse(message=msg)
-        self.assertEqual(extract_cohere_content(resp), "Hello world")
-
-    def test_extract_cohere_content_skips_non_string(self):
-        """Test extraction skips non-string text values."""
-        block = MockCohereContentBlock(text=123)
-        msg = MockCohereMessage(content=[block])
-        resp = MockCohereResponse(message=msg)
-        self.assertIsNone(extract_cohere_content(resp))
-
-    def test_extract_cohere_content_non_cohere(self):
-        """Test extraction returns None for non-Cohere."""
-        self.assertIsNone(extract_cohere_content("hello"))
-
-    def test_extract_cohere_content_none_message(self):
-        """Test extraction with None message."""
-        resp = MockCohereResponse(message=None)
-        resp.message = None
-        self.assertIsNone(extract_cohere_content(resp))
-
-    def test_extract_response_content_cohere(self):
-        """Test universal extractor handles Cohere."""
-        resp = _make_simple_response("Hello world")
-        self.assertEqual(extract_response_content(resp), "Hello world")
 
 
 class TestCohereResponseUncloaking(unittest.TestCase):

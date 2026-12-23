@@ -1,8 +1,8 @@
 """Test thread safety and concurrent access patterns.
 
 Description:
-    This test module validates thread-safety guarantees of the singleton
-    cache, concurrent access patterns, and race condition handling.
+    This test module checks that entities are detected, dictionaries are
+    loaded and results are remembered correctly by many threads at once.
 
 Test Classes:
     - TestThreadingAndConcurrency: Tests thread-safe operations
@@ -15,56 +15,45 @@ import threading
 import unittest
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
-from llmshield.cache.entity_cache import (
-    EntityDictionaryCache,
-    get_entity_cache,
-)
+from llmshield.cache.entity_cache import EntityDictionaryCache
 from llmshield.entity_detector import EntityDetector
+from llmshield.lru_cache import LRUCache
 
 
 class TestThreadingAndConcurrency(unittest.TestCase):
     """Test thread-safety and concurrent access patterns."""
 
-    def setUp(self):
-        """Reset singleton state before each test."""
-        EntityDictionaryCache._instance = None
+    def test_first_use_of_dictionaries_by_many_threads(self):
+        """Test every thread sees complete dictionaries, loaded or not."""
+        cache = EntityDictionaryCache()
+        workers = 8
+        barrier = threading.Barrier(workers)
 
-    def tearDown(self):
-        """Clean up singleton state after each test."""
-        EntityDictionaryCache._instance = None
+        def use_all(_worker):
+            """Load every dictionary at the same time as the others."""
+            barrier.wait(timeout=10)
+            cache.preload_all()
+            return cache.get_memory_stats()
 
-    def _assert_all_same_singleton(self, instances):
-        """Assert all instances are the same singleton object."""
-        first = instances[0]
-        for inst in instances:
-            self.assertIs(inst, first)
-        self.assertTrue(first._initialized)
+        with ThreadPoolExecutor(workers) as pool:
+            stats = list(pool.map(use_all, range(workers)))
+        self.assertEqual(stats, [stats[0]] * workers)
+        self.assertEqual(len(stats[0]), 6)
 
-    def test_singleton_thread_safety(self):
-        """Test singleton creation under high thread contention."""
-        num_threads = 20
-        instances = []
-        barrier = threading.Barrier(num_threads)
+    def test_lru_cache_under_contention(self):
+        """Test entries are evicted by many threads without errors."""
+        cache = LRUCache(capacity=10)
 
-        def create_instance():
-            """Create a singleton instance after barrier sync."""
-            barrier.wait()
-            instances.append(EntityDictionaryCache())
+        def use(worker):
+            """Add and read more entries than fit."""
+            for i in range(5_000):
+                key = (worker * i) % 50
+                cache.put(key, key)
+                self.assertIn(cache.get(key), (key, None))
 
-        threads = [
-            threading.Thread(target=create_instance)
-            for _ in range(num_threads)
-        ]
-        for t in threads:
-            t.start()
-        for t in threads:
-            t.join()
-
-        self._assert_all_same_singleton(instances)
-        self.assertEqual(len(instances), num_threads)
-
-        # New call still returns same singleton
-        self.assertIs(EntityDictionaryCache(), instances[0])
+        with ThreadPoolExecutor(8) as pool:
+            list(pool.map(use, range(8)))
+        self.assertIn(len(cache.cache), range(1, 11))
 
     def test_concurrent_entity_detection(self):
         """Test concurrent entity detection produces consistent results."""
@@ -91,88 +80,6 @@ class TestThreadingAndConcurrency(unittest.TestCase):
         self.assertEqual(len(results), len(texts))
         for entities in results.values():
             self.assertIsInstance(entities, set)
-
-    def test_cache_lazy_loading_thread_safety(self):
-        """Test concurrent access to cache properties."""
-        cache = EntityDictionaryCache()
-        properties = [
-            "cities",
-            "countries",
-            "organisations",
-            "english_corpus",
-        ]
-        loaded = {}
-
-        def load_prop(name):
-            """Load a cache property by name concurrently."""
-            loaded[name] = getattr(cache, name)
-
-        with ThreadPoolExecutor(max_workers=4) as pool:
-            futures = [pool.submit(load_prop, p) for p in properties]
-            for f in as_completed(futures):
-                f.result()
-
-        for prop in properties:
-            self.assertIsInstance(loaded[prop], frozenset)
-
-    def test_get_entity_cache_thread_safety(self):
-        """Test get_entity_cache returns same singleton from threads."""
-        instances = []
-
-        def get_cache():
-            """Retrieve the entity cache singleton."""
-            instances.append(get_entity_cache())
-
-        with ThreadPoolExecutor(max_workers=8) as pool:
-            futures = [pool.submit(get_cache) for _ in range(8)]
-            for f in as_completed(futures):
-                f.result()
-
-        self._assert_all_same_singleton(instances)
-
-    def test_concurrent_memory_stats(self):
-        """Test concurrent access to memory statistics."""
-        cache = EntityDictionaryCache()
-        _ = cache.cities
-        _ = cache.countries
-
-        stats_results = []
-
-        def get_stats():
-            """Collect memory stats from the cache."""
-            stats_results.append(cache.get_memory_stats())
-
-        with ThreadPoolExecutor(max_workers=5) as pool:
-            futures = [pool.submit(get_stats) for _ in range(5)]
-            for f in as_completed(futures):
-                f.result()
-
-        # All threads get consistent stats
-        for stats in stats_results:
-            self.assertEqual(stats, stats_results[0])
-
-    def test_preload_all_thread_safety(self):
-        """Test concurrent preload_all calls."""
-        cache = EntityDictionaryCache()
-        expected_keys = {
-            "cities",
-            "countries",
-            "organisations",
-            "english_corpus",
-        }
-
-        def preload():
-            """Preload all dictionaries and return stats."""
-            cache.preload_all()
-            return cache.get_memory_stats()
-
-        with ThreadPoolExecutor(max_workers=3) as pool:
-            futures = [pool.submit(preload) for _ in range(3)]
-            for f in as_completed(futures):
-                stats = f.result()
-                self.assertEqual(set(stats.keys()), expected_keys)
-                for count in stats.values():
-                    self.assertGreater(count, 0)
 
     def test_production_concurrent_workload(self):
         """Simulate production-like concurrent entity detection."""

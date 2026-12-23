@@ -12,12 +12,17 @@ Test Classes:
 Author: LLMShield by brainpolo, 2025-2026
 """
 
+import shutil
 import subprocess
 import sys
+import tomllib
 import unittest
 from importlib import resources
 from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 
+import llmshield
 from llmshield.entity_detector import EntityDetector
 
 
@@ -25,22 +30,64 @@ class TestPackageInstallation(unittest.TestCase):
     """Test package building and installation to catch packaging issues."""
 
     def test_package_build_succeeds(self) -> None:
-        """Test that the package builds without errors."""
+        """Test the package builds with all its files.
+
+        A copy is built, as a wheel in the project itself could be published
+        by mistake.
+        """
+        project = Path(__file__).parent.parent
+        package = project / "llmshield"
+        with TemporaryDirectory() as copy:
+            for name in ("pyproject.toml", "README.md", "LICENSE.txt"):
+                shutil.copy(project / name, copy)
+            shutil.copytree(
+                package,
+                Path(copy, "llmshield"),
+                ignore=shutil.ignore_patterns("__pycache__"),
+            )
+            result = subprocess.run(
+                [sys.executable, "-m", "build", "--wheel"],
+                check=False,
+                cwd=copy,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(
+                result.returncode,
+                0,
+                f"Package build failed:\nSTDOUT: {result.stdout}\n"
+                f"STDERR: {result.stderr}",
+            )
+            (wheel,) = Path(copy, "dist").iterdir()
+            with ZipFile(wheel) as archive:
+                files = set(archive.namelist())
+
+        self.assertIn(f"-{llmshield.__version__}-", wheel.name)
+        for path in (*package.rglob("*.py"), *package.rglob("*.txt")):
+            self.assertIn(path.relative_to(project).as_posix(), files)
+
+    def test_version_matches_project(self) -> None:
+        """Test the version is the one that gets published."""
+        project = tomllib.loads(
+            (Path(__file__).parent.parent / "pyproject.toml").read_text()
+        )
+        self.assertEqual(llmshield.__version__, project["project"]["version"])
+
+    def test_import_does_not_load_provider_sdks(self) -> None:
+        """Test SDKs are not loaded by an application that has them."""
+        script = """
+import sys, llmshield
+sdks = ["openai", "anthropic", "google.genai", "cohere", "xai_sdk"]
+print([sdk for sdk in sdks if sdk in sys.modules])
+"""
         result = subprocess.run(
-            [sys.executable, "-m", "build", "--wheel"],
-            check=False,
+            [sys.executable, "-c", script],
+            check=True,
             cwd=Path(__file__).parent.parent,
             capture_output=True,
             text=True,
         )
-
-        self.assertEqual(
-            result.returncode,
-            0,
-            f"Package build failed:\nSTDOUT: {result.stdout}\n"
-            f"STDERR: {result.stderr}",
-        )
-        self.assertIn("Successfully built", result.stdout)
+        self.assertEqual(result.stdout.strip(), "[]")
 
     def test_data_files_accessible_after_import(self) -> None:
         """Test that all dictionary files are accessible after import."""
@@ -114,6 +161,15 @@ class TestPackageInstallation(unittest.TestCase):
             f"but none of {expected_words} were found in the loaded words",
         )
 
+    def test_licence_of_the_word_list_is_included(self) -> None:
+        """Test the notice that SCOWL has to be distributed with."""
+        words = resources.files("llmshield.matchers.dicts").joinpath(
+            "corpus/scowl.txt"
+        )
+        notice = words.read_text("utf-8").split("\n\n", 1)[0]
+        self.assertIn("Kevin Atkinson", notice)
+        self.assertIn("Permission to use, copy, modify, distribute", notice)
+
     def test_entity_detection_works_with_packaged_resources(self) -> None:
         """Test that entity detection works with packaged resource files."""
         detector = EntityDetector()
@@ -137,6 +193,7 @@ class TestPackageInstallation(unittest.TestCase):
             "cities.txt",
             "countries.txt",
             "organisations.txt",
+            "first_names.txt",
             "corpus/english.txt",
         ]
 

@@ -35,21 +35,35 @@ Author:
 """
 
 # Standard Library Imports
-from collections.abc import Callable, Generator
+import hashlib
+from collections.abc import (
+    AsyncGenerator,
+    AsyncIterable,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Generator,
+    Iterable,
+    Iterator,
+)
+from contextvars import ContextVar
+from inspect import isawaitable
 from typing import Any
 
 # Local imports
-from .cloak_prompt import cloak_prompt
+from .cloak_function import cloak_function
+from .cloak_message import cloak_content, cloak_message, to_dict
+from .cloak_prompt import PromptCloaker
 from .detection_utils import (
-    extract_response_content,
     is_anthropic_message_like,
     is_chatcompletion_like,
     is_cohere_response_like,
     is_google_response_like,
     is_xai_response_like,
 )
-from .entity_detector import EntityConfig
+from .entity_detector import Entity, EntityConfig, EntityDetector
 from .error_handling import (
+    validate_allowlist,
     validate_delimiters,
     validate_entity_map,
     validate_prompt_input,
@@ -59,21 +73,38 @@ from .lru_cache import LRUCache
 from .providers import get_provider
 from .providers.base import BaseLLMProvider
 from .uncloak_response import _uncloak_response
-from .uncloak_stream_response import uncloak_stream_response
+from .uncloak_stream_response import (
+    uncloak_async_stream_response,
+    uncloak_stream_response,
+)
 from .utils import (
     Message,
     PydanticLike,
-    ask_helper,
-    conversation_hash,
     is_valid_delimiter,
     is_valid_stream_response,
 )
 
 DEFAULT_START_DELIMITER = "<"
 DEFAULT_END_DELIMITER = ">"
-DEFAULT_MAX_CACHE_SIZE = 10_000
+DEFAULT_MAX_CACHE_SIZE = 1_000
 
-__version__ = "2.0.0"
+# Arguments of ask() that hold system instructions, which are also cloaked
+SYSTEM_PARAMS = ("system", "system_prompt", "system_instruction")
+
+# Parameters that define what the response looks like, and are not cloaked
+DEFINITION_PARAMS = ("tools", "response_format", "response_schema")
+
+# The latest cloaker of a shield, separate for every thread and asynchronous
+# task so that users of a shared shield never see each other's
+_last_cloak: ContextVar[tuple["LLMShield", PromptCloaker] | None] = ContextVar(
+    "llmshield_last_cloak", default=None
+)
+
+
+async def _as_async(chunks: Iterable[str]) -> AsyncGenerator[str, None]:
+    """Yield from an iterable asynchronously."""
+    for chunk in chunks:
+        yield chunk
 
 
 class LLMShield:
@@ -108,11 +139,7 @@ class LLMShield:
         self,
         start_delimiter: str = DEFAULT_START_DELIMITER,
         end_delimiter: str = DEFAULT_END_DELIMITER,
-        llm_func: (
-            Callable[[str], str]
-            | Callable[[str], Generator[str, None, None]]
-            | None
-        ) = None,
+        llm_func: Callable[..., Any] | None = None,
         max_cache_size: int = DEFAULT_MAX_CACHE_SIZE,
         entity_config: EntityConfig | None = None,
         allowlist: list[str] | None = None,
@@ -126,10 +153,11 @@ class LLMShield:
                 (default: '>')
             llm_func: Optional function that calls your LLM (enables direct
                 usage)
-            max_cache_size: Maximum number of items to cache in the LRUCache
-                (default: DEFAULT_MAX_CACHE_SIZE)
+            max_cache_size: Maximum number of messages whose detected
+                entities are remembered, so that earlier messages are not
+                scanned again on every turn (default: DEFAULT_MAX_CACHE_SIZE)
             entity_config: Configuration for selective entity detection.
-                If None, all entity types are enabled.
+                If None, all types except CONCEPT are enabled.
             allowlist: Terms to exclude from PII cloaking
                 (case-insensitive exact match). If None, nothing is
                 excluded.
@@ -164,166 +192,43 @@ class LLMShield:
             get_provider(llm_func) if llm_func else None
         )
 
-        self._allowlist: frozenset[str] = (
-            frozenset(allowlist) if allowlist else frozenset()
-        )
+        self._allowlist = validate_allowlist(allowlist)
 
-        self._last_entity_map = None
-        self._cache: LRUCache[int, dict[str, str]] = LRUCache(max_cache_size)
+        self._detector = EntityDetector(self.entity_config)
+        self._cache: LRUCache[bytes, tuple[Entity, ...]] = LRUCache(
+            max_cache_size
+        )
 
     @property
     def provider(self) -> BaseLLMProvider | None:
         """The detected LLM provider."""
         return self._provider
 
-    def _build_cloaked_messages(
-        self,
-        history: list[Message],
-        latest_message: Message,
-        cloaked_latest_content: str | None,
-        final_entity_map: dict[str, str],
-        allowlist: frozenset[str] | None = None,
-    ) -> list[Message]:
-        """Build cloaked message list for LLM.
+    @property
+    def _last_entity_map(self) -> dict[str, str] | None:
+        """Entity map of this shield's latest cloak call, if there is one."""
+        cloaker = self._last_cloaker
+        return cloaker.entity_map if cloaker else None
 
-        Args:
-            history: Previous messages
-            latest_message: Current message
-            cloaked_latest_content: Already cloaked content for latest message
-            final_entity_map: Entity mapping
-            allowlist: Terms to exclude from cloaking
+    @property
+    def _last_cloaker(self) -> PromptCloaker | None:
+        """Cloaker of this shield's latest cloak call, if there is one."""
+        shield, cloaker = _last_cloak.get() or (None, None)
+        return cloaker if shield is self else None
 
-        Returns:
-            List of cloaked messages
+    def _detect_entities(self, text: str) -> tuple[Entity, ...]:
+        """Detect the entities in a text, or recall them if seen before.
 
+        Texts are remembered by their hash, so long documents take no space.
         """
-        cloaked_messages = []
-
-        # Process history messages
-        for msg in history:
-            cloaked_msg = self._cloak_message(
-                msg,
-                final_entity_map,
-                allowlist=allowlist,
-            )
-            cloaked_messages.append(cloaked_msg)
-
-        # Process latest message
-        final_msg = {
-            "role": latest_message["role"],
-            "content": cloaked_latest_content,
-        }
-        # Preserve other fields
-        for key in latest_message:
-            if key not in ("role", "content"):
-                if key == "tool_calls" and latest_message[key] is not None:
-                    final_msg[key] = self._cloak_tool_calls(
-                        latest_message[key],
-                        final_entity_map,
-                        allowlist=allowlist,
-                    )
-                else:
-                    final_msg[key] = latest_message[key]
-        cloaked_messages.append(final_msg)  # type: ignore
-
-        return cloaked_messages
-
-    def _cloak_message(
-        self,
-        msg: Message,
-        entity_map: dict[str, str],
-        allowlist: frozenset[str] | None = None,
-    ) -> Message:
-        """Cloak a single message.
-
-        Args:
-            msg: Message to cloak
-            entity_map: Entity mapping
-            allowlist: Terms to exclude from cloaking
-
-        Returns:
-            Cloaked message
-
-        """
-        # Handle None content for tool calls
-        # Handle list content for Anthropic tool results
-        if msg["content"] is None or isinstance(msg["content"], list):
-            cloaked_content = msg["content"]
-        else:
-            cloaked_content, _ = self.cloak(
-                msg["content"],
-                entity_map_param=entity_map,
-                allowlist=allowlist,
-            )
-
-        cloaked_msg = {"role": msg["role"], "content": cloaked_content}
-
-        # Preserve other fields
-        for key in msg:
-            if key not in ("role", "content"):
-                if key == "tool_calls" and msg[key] is not None:
-                    cloaked_msg[key] = self._cloak_tool_calls(
-                        msg[key],
-                        entity_map,
-                        allowlist=allowlist,
-                    )
-                else:
-                    cloaked_msg[key] = msg[key]
-
-        return cloaked_msg  # type: ignore
-
-    def _cloak_tool_calls(
-        self,
-        tool_calls: list[Any],
-        entity_map: dict[str, str],
-        allowlist: frozenset[str] | None = None,
-    ) -> list[dict[str, Any]]:
-        """Cloak PII in tool call arguments.
-
-        Args:
-            tool_calls: List of tool call objects
-            entity_map: Entity mapping for cloaking
-            allowlist: Terms to exclude from cloaking
-
-        Returns:
-            List of cloaked tool calls
-
-        """
-        cloaked_tool_calls = []
-        for tool_call in tool_calls:
-            # Handle dict-like objects and actual dicts
-            if isinstance(tool_call, dict):
-                cloaked_tc = dict(tool_call)
-            else:
-                # For Mock or other objects, copy attributes
-                cloaked_tc = {
-                    "id": getattr(tool_call, "id", None),
-                    "type": getattr(tool_call, "type", None),
-                    "function": {
-                        "name": getattr(tool_call.function, "name", None),
-                        "arguments": getattr(
-                            tool_call.function, "arguments", None
-                        ),
-                    }
-                    if hasattr(tool_call, "function")
-                    else None,
-                }
-            if (
-                "function" in cloaked_tc
-                and cloaked_tc["function"]
-                and "arguments" in cloaked_tc["function"]
-            ):
-                # Cloak the arguments JSON string
-                args_str = cloaked_tc["function"]["arguments"]
-                cloaked_args, _ = self.cloak(
-                    args_str,
-                    entity_map_param=entity_map,
-                    allowlist=allowlist,
-                )
-                cloaked_tc["function"] = dict(cloaked_tc["function"])
-                cloaked_tc["function"]["arguments"] = cloaked_args
-            cloaked_tool_calls.append(cloaked_tc)
-        return cloaked_tool_calls
+        key = hashlib.blake2b(
+            text.encode("utf-8", "surrogatepass"), digest_size=16
+        ).digest()
+        entities = self._cache.get(key)
+        if entities is None:
+            entities = tuple(self._detector.detect_entities(text))
+            self._cache.put(key, entities)
+        return entities
 
     def cloak(
         self,
@@ -336,7 +241,9 @@ class LLMShield:
         Args:
             prompt: The original prompt containing sensitive information.
             entity_map_param: Optional existing entity map to maintain
-                consistency.
+                consistency, to which new placeholders are added. Those in the
+                prompt that are already in it are left as they are, as the
+                prompt can have been cloaked before.
             allowlist: Additional terms to exclude from cloaking
                 (merged with instance-level allowlist).
 
@@ -344,26 +251,30 @@ class LLMShield:
             Tuple of (cloaked_prompt, entity_mapping)
 
         """
-        # Handle None content (e.g., for tool calls)
-        if prompt is None:
-            return None, entity_map_param or {}
+        cloaker = self._create_cloaker(entity_map_param, allowlist)
+        cloaked = cloaker.cloak(prompt or "")
+        # There is no text beside a tool call
+        return None if prompt is None else cloaked, cloaker.entity_map
 
-        effective_allowlist = (
-            self._allowlist | frozenset(allowlist)
-            if allowlist
-            else self._allowlist
+    def _create_cloaker(
+        self,
+        entity_map: dict[str, str] | None,
+        allowlist: Iterable[str] | None,
+    ) -> PromptCloaker:
+        """Create a cloaker for one text, or for all those of a call."""
+        allowlist = self._allowlist | validate_allowlist(allowlist)
+        last = self._last_cloaker
+        if entity_map and last and last.resume(entity_map, allowlist):
+            return last
+        cloaker = PromptCloaker(
+            self.start_delimiter,
+            self.end_delimiter,
+            entity_map={} if entity_map is None else entity_map,
+            allowlist=allowlist,
+            detect_entities=self._detect_entities,
         )
-
-        cloaked, entity_map = cloak_prompt(
-            prompt=prompt,
-            start_delimiter=self.start_delimiter,
-            end_delimiter=self.end_delimiter,
-            entity_map=entity_map_param,
-            entity_config=self.entity_config,
-            allowlist=effective_allowlist or None,
-        )
-        self._last_entity_map = entity_map
-        return cloaked, entity_map
+        _last_cloak.set((self, cloaker))
+        return cloaker
 
     def uncloak(
         self,
@@ -382,8 +293,9 @@ class LLMShield:
         Args:
             response: The LLM response containing placeholders. Supports both
                 strings and structured outputs (dicts).
-            entity_map: Mapping of placeholders to original values
-                        (if empty, uses mapping from last cloak call)
+            entity_map: Mapping of placeholders to original values. If
+                None, uses the mapping of the latest cloak call in the same
+                thread or asynchronous task, if it was made by this shield.
 
         Returns:
             Response with original entities restored
@@ -421,50 +333,35 @@ class LLMShield:
         except ValidationError as e:
             raise ValidationError(f"Uncloak failed: {e}") from e
 
-        # Check for LLM response objects before Pydantic,
-        # since some (e.g. ParsedChatCompletion) are both
-        if (
-            is_chatcompletion_like(response)
-            or is_anthropic_message_like(response)
-            or is_xai_response_like(response)
-            or is_google_response_like(response)
-            or is_cohere_response_like(response)
-        ):
-            return _uncloak_response(response, entity_map)
-
-        if isinstance(response, PydanticLike):
-            model_class = response.__class__
-            uncloaked_dict = _uncloak_response(
-                response.model_dump(), entity_map
-            )
-            return model_class.model_validate(uncloaked_dict)
-
         return _uncloak_response(response, entity_map)
 
     def stream_uncloak(
         self,
-        response_stream: Generator[str, None, None],
+        response_stream: Iterable[Any] | AsyncIterable[Any],
         entity_map: dict[str, str] | None = None,
-    ) -> Generator[str, None, None]:
+    ) -> Generator[str, None, None] | AsyncGenerator[str, None]:
         """Restore original entities in streaming LLM responses.
 
-        The function processes the response stream in the form of chunks,
-        attempting to yield either uncloaked chunks or the remaining buffer
-        content in which there was no uncloaking done yet.
+        Text is passed on as soon as it arrives, and only held back while it
+        could be the beginning of a placeholder.
 
         For non-stream responses, use the `uncloak` method instead.
 
         Limitations:
             - Only supports a response from a single LLM function call.
+            - If the LLM was asked for several answers, only the first is
+              given.
 
         Args:
-            response_stream: Iterator yielding cloaked LLM response chunks
-            entity_map: Mapping of placeholders to original values.
-                        By default, it is None, which means it will use the
-                        last cloak call's entity map.
+            response_stream: Iterable of cloaked chunks, which can be strings
+                or the chunks of a supported provider SDK. It can also be
+                asynchronous.
+            entity_map: Mapping of placeholders to original values. If
+                None, uses the mapping of the latest cloak call in the same
+                thread or asynchronous task, if it was made by this shield.
 
-        Yields:
-            str: Uncloaked response chunks
+        Returns:
+            Generator of uncloaked text. It is asynchronous if the stream is.
 
         """
         # Validate the inputs
@@ -483,146 +380,46 @@ class LLMShield:
             )
 
         if entity_map is None:
-            if self._last_entity_map is None:
-                msg = (
-                    "No entity mapping provided or stored from previous cloak!"
-                )
-                raise ValueError(msg)
             entity_map = self._last_entity_map
+        if entity_map is None:
+            msg = "No entity mapping provided or stored from previous cloak!"
+            raise ValueError(msg)
 
-        return uncloak_stream_response(
-            response_stream,
-            entity_map=entity_map,
-            start_delimiter=self.start_delimiter,
-            end_delimiter=self.end_delimiter,
-        )
+        if isinstance(response_stream, AsyncIterable):
+            return uncloak_async_stream_response(response_stream, entity_map)
+        return uncloak_stream_response(response_stream, entity_map)
+
+    # Factory methods, which take the same arguments as the constructor except
+    # for entity_config
+    @classmethod
+    def disable_locations(cls, *args, **kwargs) -> "LLMShield":
+        """Create a shield that ignores PLACE, IP_ADDRESS and URL."""
+        config = EntityConfig.disable_locations()
+        return cls(*args, entity_config=config, **kwargs)
 
     @classmethod
-    def disable_locations(
-        cls,
-        start_delimiter: str = DEFAULT_START_DELIMITER,
-        end_delimiter: str = DEFAULT_END_DELIMITER,
-        llm_func: (
-            Callable[[str], str]
-            | Callable[[str], Generator[str, None, None]]
-            | None
-        ) = None,
-        max_cache_size: int = DEFAULT_MAX_CACHE_SIZE,
-        allowlist: list[str] | None = None,
-    ) -> "LLMShield":
-        """Create LLMShield with location-based entities disabled.
-
-        Disables: PLACE, IP_ADDRESS, URL detection.
-        """
-        return cls(
-            start_delimiter=start_delimiter,
-            end_delimiter=end_delimiter,
-            llm_func=llm_func,
-            max_cache_size=max_cache_size,
-            entity_config=EntityConfig.disable_locations(),
-            allowlist=allowlist,
-        )
+    def disable_persons(cls, *args, **kwargs) -> "LLMShield":
+        """Create a shield that ignores PERSON."""
+        config = EntityConfig.disable_persons()
+        return cls(*args, entity_config=config, **kwargs)
 
     @classmethod
-    def disable_persons(
-        cls,
-        start_delimiter: str = DEFAULT_START_DELIMITER,
-        end_delimiter: str = DEFAULT_END_DELIMITER,
-        llm_func: (
-            Callable[[str], str]
-            | Callable[[str], Generator[str, None, None]]
-            | None
-        ) = None,
-        max_cache_size: int = DEFAULT_MAX_CACHE_SIZE,
-        allowlist: list[str] | None = None,
-    ) -> "LLMShield":
-        """Create LLMShield with person entities disabled.
-
-        Disables: PERSON detection.
-        """
-        return cls(
-            start_delimiter=start_delimiter,
-            end_delimiter=end_delimiter,
-            llm_func=llm_func,
-            max_cache_size=max_cache_size,
-            entity_config=EntityConfig.disable_persons(),
-            allowlist=allowlist,
-        )
+    def disable_contacts(cls, *args, **kwargs) -> "LLMShield":
+        """Create a shield that ignores EMAIL and PHONE."""
+        config = EntityConfig.disable_contacts()
+        return cls(*args, entity_config=config, **kwargs)
 
     @classmethod
-    def disable_contacts(
-        cls,
-        start_delimiter: str = DEFAULT_START_DELIMITER,
-        end_delimiter: str = DEFAULT_END_DELIMITER,
-        llm_func: (
-            Callable[[str], str]
-            | Callable[[str], Generator[str, None, None]]
-            | None
-        ) = None,
-        max_cache_size: int = DEFAULT_MAX_CACHE_SIZE,
-        allowlist: list[str] | None = None,
-    ) -> "LLMShield":
-        """Create LLMShield with contact information disabled.
-
-        Disables: EMAIL, PHONE detection.
-        """
-        return cls(
-            start_delimiter=start_delimiter,
-            end_delimiter=end_delimiter,
-            llm_func=llm_func,
-            max_cache_size=max_cache_size,
-            entity_config=EntityConfig.disable_contacts(),
-            allowlist=allowlist,
-        )
+    def only_financial(cls, *args, **kwargs) -> "LLMShield":
+        """Create a shield that only detects CREDIT_CARD."""
+        config = EntityConfig.only_financial()
+        return cls(*args, entity_config=config, **kwargs)
 
     @classmethod
-    def only_financial(
-        cls,
-        start_delimiter: str = DEFAULT_START_DELIMITER,
-        end_delimiter: str = DEFAULT_END_DELIMITER,
-        llm_func: (
-            Callable[[str], str]
-            | Callable[[str], Generator[str, None, None]]
-            | None
-        ) = None,
-        max_cache_size: int = DEFAULT_MAX_CACHE_SIZE,
-        allowlist: list[str] | None = None,
-    ) -> "LLMShield":
-        """Create LLMShield with only financial entities enabled.
-
-        Enables: CREDIT_CARD detection only.
-        """
-        return cls(
-            start_delimiter=start_delimiter,
-            end_delimiter=end_delimiter,
-            llm_func=llm_func,
-            max_cache_size=max_cache_size,
-            entity_config=EntityConfig.only_financial(),
-            allowlist=allowlist,
-        )
-
-    @classmethod
-    def enable_all(
-        cls,
-        start_delimiter: str = DEFAULT_START_DELIMITER,
-        end_delimiter: str = DEFAULT_END_DELIMITER,
-        llm_func: (
-            Callable[[str], str]
-            | Callable[[str], Generator[str, None, None]]
-            | None
-        ) = None,
-        max_cache_size: int = DEFAULT_MAX_CACHE_SIZE,
-        allowlist: list[str] | None = None,
-    ) -> "LLMShield":
-        """Create LLMShield with all entity types enabled."""
-        return cls(
-            start_delimiter=start_delimiter,
-            end_delimiter=end_delimiter,
-            llm_func=llm_func,
-            max_cache_size=max_cache_size,
-            entity_config=EntityConfig.enable_all(),
-            allowlist=allowlist,
-        )
+    def enable_all(cls, *args, **kwargs) -> "LLMShield":
+        """Create a shield that detects every type, including CONCEPT."""
+        config = EntityConfig.enable_all()
+        return cls(*args, entity_config=config, **kwargs)
 
     # Chaining methods
     def _with_config(self, config: EntityConfig) -> "LLMShield":
@@ -689,7 +486,7 @@ class LLMShield:
         return self._with_config(self.entity_config.with_only_financial())
 
     def with_cache_size(self, size: int) -> "LLMShield":
-        """Update the conversation history cache capacity."""
+        """Update how many messages have their entities remembered."""
         return LLMShield(
             start_delimiter=self.start_delimiter,
             end_delimiter=self.end_delimiter,
@@ -702,22 +499,26 @@ class LLMShield:
     def ask(
         self,
         stream: bool = False,
-        messages: list[Message] | None = None,
+        messages: list[Message | PydanticLike] | None = None,
         allowlist: list[str] | None = None,
         **kwargs,
-    ) -> str | Generator[str, None, None]:
+    ) -> (
+        str
+        | Generator[str, None, None]
+        | Awaitable[str | AsyncGenerator[str, None]]
+    ):
         """Complete end-to-end LLM interaction with automatic protection.
+
+        If the LLM function is asynchronous, await the result.
 
         NOTE: If you are using a structured output, ensure that your keys
         do not contain PII and that any keys that may contain PII are either
         string, lists, or dicts. Other types like int, float, are unable to be
         cloaked and will be returned as is.
 
-        NOTE: Only text-based inputs (str, list[str]) are cloaked. Non-text
-        inputs such as file paths (Path), binary data (bytes, BinaryIO),
-        file tuples (tuple[str, bytes]), and Pydantic models are passed
-        through to the LLM without cloaking, as PII detection requires
-        scannable text content.
+        NOTE: Only text is cloaked: prompts, message content, tool calls and
+        their results, and system instructions. Images and other files in a
+        message are passed through to the LLM unchanged.
 
         Args:
             prompt/message: Original prompt with sensitive information. This
@@ -729,13 +530,11 @@ class LLMShield:
                     returns
                     a generator that yields incremental responses
                     following the OpenAI Realtime Streaming API. If False,
-                    returns
-                    the complete response as a string.
+                    returns the complete response.
                     By default, this is False.
-            messages: List of message dictionaries for multi-turn
-                    conversations.
-            They must come in the form of a list of dictionaries,
-            where each dictionary has keys like "role" and "content".
+            messages: List of messages for multi-turn conversations. Each
+                    is a dictionary with keys like "role" and "content", or
+                    a message from an earlier response.
             allowlist: Terms to exclude from PII cloaking for this
                     call only (merged with instance-level allowlist).
                     Case-insensitive exact match.
@@ -749,7 +548,8 @@ class LLMShield:
         ! The arguments do not have to be in any specific order!
 
         Returns:
-            str: Uncloaked LLM response with original entities restored.
+            The response of the LLM function, such as text or the object of an
+            SDK, with original entities restored.
 
             Generator[str, None, None]: If stream is True, returns a generator
             that yields incremental responses, following the OpenAI Realtime
@@ -772,105 +572,96 @@ class LLMShield:
                 "constructor or use cloak/uncloak separately."
             )
 
-        # Merge per-call allowlist with instance-level
-        effective_allowlist: frozenset[str] | None = (
-            self._allowlist | frozenset(allowlist)
-            if allowlist
-            else self._allowlist or None
-        )
-
-        # Extract prompt/message from kwargs for validation
-        prompt = kwargs.get("prompt")
-        message = kwargs.get("message")
-
         # Validate using our validation utility
+        prompt = kwargs.pop("prompt", None)
+        message = kwargs.pop("message", None)
+        if isinstance(messages, list):
+            messages = [to_dict(msg) for msg in messages]
         try:
             validate_prompt_input(prompt, message, messages)
         except ValidationError as e:
             # Re-raise with more context
             raise ValidationError(f"Invalid input to ask(): {e}") from e
 
-        if messages is None and ("message" in kwargs or "prompt" in kwargs):
-            return ask_helper(
-                shield=self,
-                stream=stream,
-                allowlist=effective_allowlist,
-                **kwargs,
+        # * 2. Cloak everything in reading order, into a new entity map. The
+        # same conversation gets the same placeholders on every turn, so no
+        # state has to be kept between calls.
+        cloaker = self._create_cloaker(None, allowlist)
+        cloak_text, entity_map = cloaker.cloak, cloaker.entity_map
+        kwargs = self.provider.unpack_params(kwargs)
+
+        # A tool can have a column "PHONE_1", which has to stay as it is
+        for param in DEFINITION_PARAMS:
+            cloaker.protect_labels(str(kwargs.get(param, "")))
+
+        for param in SYSTEM_PARAMS:
+            if param in kwargs:
+                kwargs[param] = cloak_content(kwargs[param], cloak_text)
+
+        if self.provider.calls_functions and kwargs.get("tools"):
+            kwargs["tools"] = [
+                cloak_function(tool, cloak_text, entity_map)
+                if callable(tool)
+                else tool
+                for tool in kwargs["tools"]
+            ]
+
+        if messages is None:
+            input_param = "prompt" if message is None else "message"
+            prompt = cloak_text(prompt if message is None else message)
+        else:
+            messages = [cloak_message(msg, cloak_text) for msg in messages]
+
+        # These come last, as they can be different on every turn, and must
+        # not change the placeholders of the conversation
+        texts = {
+            param: kwargs[param]
+            for param in self.provider.text_params
+            if param in kwargs
+        }
+        kwargs |= cloak_message(texts, cloak_text)
+
+        # * 3. Call the LLM with the protected payload
+        if messages is None:
+            response, is_stream = self.provider.execute_single_message(
+                prompt, input_param, stream, **kwargs
+            )
+        else:
+            response, is_stream = self.provider.execute_multi_message(
+                messages, stream, **kwargs
             )
 
-        # * 2. Set up the initial history and hash the conversation
-        # except for the last message
-        history = messages[:-1]
-        latest_message = messages[-1]
-        history_key = conversation_hash(history)
+        # * 4. Uncloak the response
+        if isawaitable(response):
+            return self._uncloak_awaitable(response, is_stream, entity_map)
+        return self._uncloak_any(response, is_stream, entity_map)
 
-        # * 3. Check the cache for an existing entity map for this
-        # conversation history
-        entity_map = self._cache.get(history_key)
-        if entity_map is None:
-            # * Cache Miss: Build the entity map by processing the entire
-            # history
-            entity_map = {}
-            for message in history:
-                # Skip cloaking for list content (Anthropic tool results)
-                if isinstance(message.get("content"), list):
-                    continue
-                _, entity_map = self.cloak(
-                    message["content"],
-                    entity_map,
-                    allowlist=effective_allowlist,
-                )
-                # Each message is placed in the cache paired to their entity
-                # map
-                self._cache.put(conversation_hash(message), entity_map)
+    def _uncloak_any(
+        self, response: Any, is_stream: bool, entity_map: dict[str, str]
+    ) -> Any:
+        """Uncloak a complete or a streaming response, or an empty one.
 
-        # * 4. Cloak the last message using the existing entity map
-        # Handle None content for tool calls
-        # Handle list content for Anthropic tool results
-        if latest_message["content"] is None or isinstance(
-            latest_message["content"], list
+        The LLM has already been called, so a response of any type is given
+        back, even one that uncloak() would refuse.
+        """
+        if not response:
+            return iter(()) if is_stream else response
+        if (is_stream and is_valid_stream_response(response)) or isinstance(
+            response, Iterator | AsyncIterator
         ):
-            cloaked_latest_content = latest_message["content"]
-            final_entity_map = entity_map.copy()
-        else:
-            cloaked_latest_content, final_entity_map = self.cloak(
-                latest_message["content"],
-                entity_map_param=entity_map.copy(),
-                allowlist=effective_allowlist,
-            )
+            return self.stream_uncloak(response, entity_map)
+        # If the LLM function does not stream, the answer is given in one go
+        restored = _uncloak_response(response, entity_map)
+        return iter([restored]) if is_stream else restored
 
-        # 5. Reconstruct the full, cloaked message list to send to the LLM
-        cloaked_messages = self._build_cloaked_messages(
-            history,
-            latest_message,
-            cloaked_latest_content,
-            final_entity_map,
-            allowlist=effective_allowlist,
-        )
-
-        # 6. Call the LLM with the protected payload
-        llm_response, actual_stream = self.provider.execute_multi_message(
-            cloaked_messages, stream, **kwargs
-        )
-
-        # 7. Uncloak the response
-        if actual_stream:
-            uncloaked_response = self.stream_uncloak(
-                llm_response, final_entity_map
-            )
-        else:
-            uncloaked_response = self.uncloak(llm_response, final_entity_map)
-
-        # 8. Update the history with the latest message and the uncloaked
-        # response
-        response_content = extract_response_content(uncloaked_response)
-
-        next_history = history + [
-            latest_message,
-            {"role": "assistant", "content": response_content},
-        ]
-
-        new_key = conversation_hash(next_history)
-        self._cache.put(new_key, final_entity_map)
-
-        return uncloaked_response
+    async def _uncloak_awaitable(
+        self,
+        response: Awaitable[Any],
+        is_stream: bool,
+        entity_map: dict[str, str],
+    ) -> Any:
+        """Uncloak the response of an asynchronous LLM function."""
+        result = self._uncloak_any(await response, is_stream, entity_map)
+        if is_stream and not isinstance(result, AsyncIterable):
+            return _as_async(result)
+        return result

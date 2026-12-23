@@ -83,7 +83,7 @@ class TestEdgeCases(unittest.TestCase):
 
     @parameterized.expand(
         [
-            ("a", "z"),  # Single characters
+            ("(", "*"),  # Single characters
             ("<<", ">>"),  # Multi-character
             ("[", "]"),  # Brackets
             ("{{", "}}"),  # Braces
@@ -147,7 +147,7 @@ class TestEdgeCases(unittest.TestCase):
 
         entity_map = {"<PERSON_0>": "John"}
         result = list(shield.stream_uncloak(valid_generator(), entity_map))
-        expected = ["Hello", " ", "John"]
+        expected = ["Hello", " John"]
         self.assertEqual(result, expected)
 
     @parameterized.expand(

@@ -16,7 +16,10 @@ import unittest
 from unittest.mock import Mock
 
 # Local Imports
+from parameterized import parameterized
+
 from llmshield.providers.anthropic_provider import AnthropicProvider
+from llmshield.providers.base import parse_arguments
 
 
 class TestAnthropicProvider(unittest.TestCase):
@@ -213,21 +216,68 @@ class TestAnthropicProvider(unittest.TestCase):
         self.assertEqual(tool_result["tool_use_id"], "call_123")
         self.assertEqual(tool_result["content"], "15°C, Partly cloudy")
 
-    def test_parse_tool_arguments(self):
-        """Test parsing tool arguments."""
+    def test_tool_results_of_one_turn_are_merged(self):
+        """Test results with the tool role share a user message."""
+        messages = [
+            {"role": "tool", "tool_call_id": "a", "content": "1"},
+            {"role": "tool", "tool_call_id": "b", "content": None},
+            {"role": "user", "content": "Thanks"},
+            {"role": "tool", "tool_call_id": "c", "content": "3"},
+        ]
+        first, second, third = (
+            {"type": "tool_result", "tool_use_id": call_id, "content": content}
+            for call_id, content in (("a", "1"), ("b", ""), ("c", "3"))
+        )
         provider = AnthropicProvider(self.mock_anthropic_func)
+        self.assertEqual(
+            provider._convert_messages_to_anthropic_format(messages),
+            [
+                {"role": "user", "content": [first, second]},
+                {"role": "user", "content": "Thanks"},
+                {"role": "user", "content": [third]},
+            ],
+        )
 
-        # Valid JSON
-        args = provider._parse_tool_arguments('{"location": "London"}')
-        self.assertEqual(args, {"location": "London"})
+    @parameterized.expand(
+        [
+            ("text", "Given", "Message", "Given\nMessage"),
+            ("only_given", "Given", None, "Given"),
+            ("only_message", None, "Message", "Message"),
+            (
+                "blocks",
+                [{"type": "text", "text": "Given"}],
+                "Message",
+                [
+                    {"type": "text", "text": "Given"},
+                    {"type": "text", "text": "Message"},
+                ],
+            ),
+        ]
+    )
+    def test_system_instructions_are_combined(
+        self, _name, given, message, expected
+    ):
+        """Test neither system instruction is dropped."""
+        provider = AnthropicProvider(self.mock_anthropic_func)
+        params, _ = provider.prepare_multi_message_params(
+            [{"role": "system", "content": message}], False, system=given
+        )
+        self.assertEqual(params["system"], expected)
+        self.assertEqual(params["messages"], [])
 
-        # Empty string
-        args = provider._parse_tool_arguments("")
-        self.assertEqual(args, {})
-
-        # Invalid JSON
-        args = provider._parse_tool_arguments("invalid json")
-        self.assertEqual(args, {})
+    @parameterized.expand(
+        [
+            ("json", '{"city": "London"}', {"city": "London"}),
+            ("dict", {"city": "London"}, {"city": "London"}),
+            ("empty", "", {}),
+            ("missing", None, {}),
+            ("cut_off", '{"city": "Lon', {"INVALID_JSON": '{"city": "Lon'}),
+            ("not_an_object", "[1]", {"INVALID_JSON": "[1]"}),
+        ]
+    )
+    def test_parse_arguments(self, _name, arguments, expected):
+        """Test the arguments of a tool call are never lost."""
+        self.assertEqual(parse_arguments(arguments), expected)
 
     def test_prepare_single_message_with_tools(self):
         """Test single message with OpenAI-style tools."""

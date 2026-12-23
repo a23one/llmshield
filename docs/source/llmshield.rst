@@ -12,6 +12,22 @@ Subpackages
 Submodules
 ----------
 
+llmshield.cloak\_function module
+--------------------------------
+
+.. automodule:: llmshield.cloak_function
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+llmshield.cloak\_message module
+-------------------------------
+
+.. automodule:: llmshield.cloak_message
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
 llmshield.cloak\_prompt module
 ------------------------------
 
@@ -32,6 +48,14 @@ llmshield.entity\_detector module
 ---------------------------------
 
 .. automodule:: llmshield.entity_detector
+   :members:
+   :show-inheritance:
+   :undoc-members:
+
+llmshield.name\_forms module
+----------------------------
+
+.. automodule:: llmshield.name_forms
    :members:
    :show-inheritance:
    :undoc-members:

@@ -2,7 +2,7 @@
 
 Description:
     This test module validates proper handling of Anthropic Message objects,
-    including content extraction and uncloaking of text and tool use blocks.
+    including detection and uncloaking of text and tool use blocks.
 
 Test Classes:
     - TestAnthropicResponse: Tests Anthropic response uncloaking
@@ -13,11 +13,8 @@ Author: LLMShield by brainpolo, 2025-2026
 import unittest
 from unittest.mock import Mock
 
-from llmshield.detection_utils import (
-    extract_anthropic_content,
-    is_anthropic_message_like,
-)
-from llmshield.uncloak_response import _uncloak_anthropic_message
+from llmshield.detection_utils import is_anthropic_message_like
+from llmshield.uncloak_response import _uncloak_response
 from tests.helpers import make_anthropic_msg
 
 
@@ -40,79 +37,10 @@ class TestAnthropicResponse(unittest.TestCase):
             is_anthropic_message_like({"content": "Hello", "role": "user"})
         )
 
-    def test_extract_content_simple_string(self):
-        """Test extracting simple string content."""
-        msg = make_anthropic_msg(content="Hello world")
-        self.assertEqual(extract_anthropic_content(msg), "Hello world")
-
-    def test_extract_content_non_anthropic(self):
-        """Test non-Anthropic message returns None."""
-        self.assertIsNone(
-            extract_anthropic_content({"content": "Hello", "role": "user"})
-        )
-
-    def test_extract_content_no_text_blocks(self):
-        """Test no text blocks returns None."""
-        msg = make_anthropic_msg(
-            content=[
-                {
-                    "type": "tool_use",
-                    "id": "call_123",
-                    "name": "get_weather",
-                },
-            ]
-        )
-        self.assertIsNone(extract_anthropic_content(msg))
-
-    def test_extract_content_missing_content_attr(self):
-        """Test missing content attribute returns None."""
-        msg = make_anthropic_msg()
-        del msg.content
-        self.assertIsNone(extract_anthropic_content(msg))
-
-    def test_extract_content_blocks(self):
-        """Test extracting content from multiple text blocks."""
-        msg = make_anthropic_msg(
-            content=[
-                {"type": "text", "text": "Hello"},
-                {"type": "text", "text": "world"},
-            ]
-        )
-        self.assertEqual(extract_anthropic_content(msg), "Hello world")
-
-    def test_extract_content_mixed_blocks(self):
-        """Test extracting content with mixed block types."""
-        msg = make_anthropic_msg(
-            content=[
-                {"type": "text", "text": "Here's the weather:"},
-                {
-                    "type": "tool_use",
-                    "id": "call_123",
-                    "name": "get_weather",
-                },
-                {"type": "text", "text": "It's sunny!"},
-            ]
-        )
-        self.assertEqual(
-            extract_anthropic_content(msg),
-            "Here's the weather: It's sunny!",
-        )
-
-    def test_extract_content_object_blocks(self):
-        """Test extracting content from object-style blocks."""
-        block = Mock()
-        block.type = "text"
-        block.text = "Hello from object block"
-        msg = make_anthropic_msg(content=[block])
-        self.assertEqual(
-            extract_anthropic_content(msg),
-            "Hello from object block",
-        )
-
     def test_uncloak_simple_text(self):
         """Test uncloaking simple text content."""
         msg = make_anthropic_msg(content="Hello <PERSON_0>")
-        result = _uncloak_anthropic_message(msg, {"<PERSON_0>": "John"})
+        result = _uncloak_response(msg, {"<PERSON_0>": "John"})
         self.assertEqual(result.content, "Hello John")
 
     def test_uncloak_text_blocks(self):
@@ -127,7 +55,7 @@ class TestAnthropicResponse(unittest.TestCase):
             "<PERSON_0>": "John",
             "<EMAIL_0>": "john@example.com",
         }
-        result = _uncloak_anthropic_message(msg, entity_map)
+        result = _uncloak_response(msg, entity_map)
         self.assertEqual(result.content[0]["text"], "Hello John")
         self.assertEqual(
             result.content[1]["text"],
@@ -153,7 +81,7 @@ class TestAnthropicResponse(unittest.TestCase):
             "<EMAIL_0>": "john@example.com",
             "<PERSON_0>": "John",
         }
-        result = _uncloak_anthropic_message(msg, entity_map)
+        result = _uncloak_response(msg, entity_map)
         tool = result.content[0]
         self.assertEqual(tool["input"]["to"], "john@example.com")
         self.assertEqual(tool["input"]["subject"], "Meeting with John")
@@ -173,7 +101,7 @@ class TestAnthropicResponse(unittest.TestCase):
             "<PERSON_0>": "John",
             "<EMAIL_0>": "john@example.com",
         }
-        result = _uncloak_anthropic_message(msg, entity_map)
+        result = _uncloak_response(msg, entity_map)
         self.assertEqual(result.content[0].text, "Hello John")
         self.assertEqual(
             result.content[1].input["email"],
@@ -187,7 +115,7 @@ class TestAnthropicResponse(unittest.TestCase):
             id="msg_123",
             stop_reason="end_turn",
         )
-        result = _uncloak_anthropic_message(msg, {})
+        result = _uncloak_response(msg, {})
         self.assertEqual(result.model, msg.model)
         self.assertEqual(result.role, "assistant")
         self.assertEqual(result.id, "msg_123")
@@ -197,7 +125,7 @@ class TestAnthropicResponse(unittest.TestCase):
         """Test uncloaking handles missing content gracefully."""
         msg = make_anthropic_msg()
         del msg.content
-        result = _uncloak_anthropic_message(msg, {"<PERSON_0>": "John"})
+        result = _uncloak_response(msg, {"<PERSON_0>": "John"})
         self.assertIsNotNone(result)
 
 

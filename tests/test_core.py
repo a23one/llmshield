@@ -8,7 +8,11 @@ Author: LLMShield by brainpolo, 2025-2026
 """
 
 # Standard library Imports
+import copy
 import re
+from itertools import product
+from pickle import dumps, loads
+from time import perf_counter
 from unittest import TestCase, main
 from unittest.mock import patch
 
@@ -19,7 +23,7 @@ from parameterized import parameterized
 from llmshield import LLMShield
 from llmshield.entity_detector import EntityType
 from llmshield.exceptions import ValidationError
-from llmshield.utils import conversation_hash, wrap_entity
+from llmshield.utils import wrap_entity
 
 
 class TestCoreFunctionality(TestCase):
@@ -139,6 +143,14 @@ class TestCoreFunctionality(TestCase):
         cloaked_prompt, _ = shield.cloak("Hi, I'm John Doe")
         self.assertIn("[[PERSON_0]]", cloaked_prompt)
         self.assertNotIn("<PERSON_0>", cloaked_prompt)
+
+    @parameterized.expand(
+        [("START", "END"), ('"<', ">"), ("|", "||"), ("<", "<"), ("<", 5)]
+    )
+    def test_refused_delimiters(self, start, end):
+        """Test delimiters that would make a placeholder ambiguous."""
+        with self.assertRaisesRegex(ValidationError, "Invalid delimiters"):
+            LLMShield(start, end)
 
     def test_delimiter_validation_after_initial_check(self):
         """Test delimiter validation that triggers lines 134 and 138.
@@ -726,132 +738,96 @@ class TestCoreFunctionality(TestCase):
         with self.assertRaises(ValueError):
             shield.ask(stream=False, messages=conversation, prompt=prompt)
 
-    def test_ask_caches_conversation_history(self):
-        """Test that `ask` caches the entity map for a conversation history."""
+    def test_ask_scans_each_message_once(self):
+        """Test entities of earlier messages are recalled, not redetected."""
+        shield = LLMShield(llm_func=lambda messages: "Your name is Alice.")
+        first = {"role": "user", "content": "My name is Alice."}
+        reply = {"role": "assistant", "content": "Your name is Alice."}
+        second = {"role": "user", "content": "What is my name?"}
 
-        def mock_llm(messages, **kwargs):
-            """Return acknowledgement response."""
-            return "Acknowledged."
+        with patch.object(
+            shield._detector,
+            "detect_entities",
+            wraps=shield._detector.detect_entities,
+        ) as detect:
+            shield.ask(messages=[first])
+            shield.ask(messages=[first, reply, second])
 
-        shield = LLMShield(
-            llm_func=mock_llm, start_delimiter="[[", end_delimiter="]]"
+        self.assertEqual(
+            [call.args[0] for call in detect.call_args_list],
+            [first["content"], reply["content"], second["content"]],
         )
+
+    @parameterized.expand(
+        [("copy", copy.deepcopy), ("pickle", lambda s: loads(dumps(s)))]
+    )
+    def test_shield_can_be_copied(self, _name, duplicate):
+        """Test a copy, as sent to other processes, has the same settings."""
+        shield = LLMShield("[", "]", max_cache_size=5, allowlist=["Dublin"])
+        shield.cloak("Hi Priya")
+        copied = duplicate(shield)
+        self.assertEqual(
+            copied.cloak("Hi Priya from Dublin")[0],
+            "Hi [PERSON_0] from Dublin",
+        )
+        self.assertEqual(copied._cache.capacity, 5)
+
+    def test_long_conversations_stay_fast(self):
+        """Test names of earlier messages do not slow down each message."""
+        messages = [
+            {"role": "user", "content": f"Ask Zed{word} Kohli about {i}"}
+            for i, word in enumerate(
+                "".join(letters) for letters in product("abcdefghi", repeat=3)
+            )
+        ]
+        shield = LLMShield(llm_func=lambda messages: "OK")
+        started = perf_counter()
+        shield.ask(messages=messages)
+        self.assertLess(perf_counter() - started, 2)
+
+    def test_long_words_stay_fast(self):
+        """Test the time grows with the length of a word only."""
+        started = perf_counter()
+        parts = [f"Xq{i:b}" for i in range(20_000)]
+        different = "".join(parts).translate({ord("0"): "a", ord("1"): "b"})
+        for word in (
+            "XQZ." * 50_000,
+            "Xq_" * 50_000,
+            "x" * 200_000,
+            different,
+        ):
+            LLMShield().cloak(f"Ask X{word}")
+        self.assertLess(perf_counter() - started, 5)
+
+    def test_ask_keeps_placeholders_across_turns_and_shields(self):
+        """Test a conversation is cloaked the same way on any machine."""
+        sent = []
+
+        def mock_llm(messages):
+            """Record what was sent."""
+            sent.append([message["content"] for message in messages])
+            return "OK"
 
         conversation = [
-            {
-                "role": "user",
-                "content": "Hello, my name is Alice. My email is "
-                "alice@example.com.",
-            },
+            {"role": "user", "content": "Alice met Bob in Paris."},
+            {"role": "assistant", "content": "Bob likes Paris."},
+            {"role": "user", "content": "Did Alice call bob@example.com?"},
         ]
+        shared = LLMShield(llm_func=mock_llm)
+        shared.ask(messages=conversation[:1])
+        shared.ask(messages=conversation)
+        LLMShield(llm_func=mock_llm).ask(messages=conversation)
 
-        # This call should cache the state *after* the conversation.
-        response = shield.ask(messages=conversation)
-
-        # The history that gets cached includes the assistant's response.
-        final_history = conversation + [
-            {"role": "assistant", "content": response}
-        ]
-        history_key = conversation_hash(final_history)
-
-        # Check that the cache now contains the entity map for this history.
-        cached_map = shield._cache.get(history_key)
-        self.assertIsNotNone(
-            cached_map, "Entity map was not cached for the conversation."
-        )
-
-        # Check for presence of values, as key names can vary
-        cached_values = list(cached_map.values())
-        self.assertIn("Alice", cached_values)
-        self.assertIn("alice@example.com", cached_values)
-
-    def test_ask_uses_cached_entity_map_for_history(self):
-        """Test cached entity map usage for conversation history.
-
-        Validates that `ask` uses cached entity map and avoids re-cloaking.
-        """
-
-        class ShieldWithTrackedCloak(LLMShield):
-            """A wrapper to track cloak calls."""
-
-            def __init__(self, *args, **kwargs):
-                """Initialise with cloak call counter."""
-                super().__init__(*args, **kwargs)
-                self.cloak_call_count = 0
-
-            def cloak(
-                self,
-                prompt: str,
-                entity_map_param: dict[str, str] | None = None,
-                allowlist=None,
-            ):
-                """Cloak prompt and increment call counter."""
-                self.cloak_call_count += 1
-                return super().cloak(
-                    prompt,
-                    entity_map_param=entity_map_param,
-                    allowlist=allowlist,
-                )
-
-        def mock_llm(messages, **kwargs):
-            """Return acknowledgement response."""
-            return "Acknowledged."
-
-        shield = ShieldWithTrackedCloak(
-            llm_func=mock_llm, start_delimiter="[[", end_delimiter="]]"
-        )
-
-        # Turn 1: Establish history and cache
-        conversation_1 = [
-            {
-                "role": "user",
-                "content": "My name is Alice, email is alice@example.com.",
-            },
-        ]
-        shield.ask(messages=conversation_1)
-
-        # Turn 2: Follow-up question. This should trigger a cache hit for the
-        # history of turn 1.
-        conversation_2 = [
-            {
-                "role": "user",
-                "content": "My name is Alice, email is alice@example.com.",
-            },
-            {"role": "assistant", "content": "Acknowledged."},
-            {"role": "user", "content": "What is my name?"},
-        ]
-
-        # Reset counter and run the second turn
-        shield.cloak_call_count = 0
-        shield.ask(messages=conversation_2)
-
-        # With a cache hit, cloak is called for the latest message (1) + each
-        # message
-        # in history for the final payload (2).
-        history_len_for_payload = len(conversation_2) - 1
-        expected_calls_with_cache = history_len_for_payload + 1
+        self.assertEqual(sent[0], ["<PERSON_0> met <PERSON_1> in <PLACE_2>."])
         self.assertEqual(
-            shield.cloak_call_count,
-            expected_calls_with_cache,
-            "Incorrect number of cloak calls with cache hit.",
+            sent[1],
+            [
+                *sent[0],
+                "<PERSON_1> likes <PLACE_2>.",
+                "Did <PERSON_0> call <EMAIL_3>?",
+            ],
         )
-
-        # Now, verify that a cache miss results in more calls.
-        shield_no_cache = ShieldWithTrackedCloak(
-            llm_func=mock_llm, start_delimiter="[[", end_delimiter="]]"
-        )
-        shield_no_cache.ask(messages=conversation_2)
-
-        # With a cache miss, cloak is called for each history message to
-        # build map (2)
-        # + latest message (1) + each history message for payload (2).
-        history_len = len(conversation_2) - 1
-        expected_calls_without_cache = (2 * history_len) + 1
-        self.assertEqual(
-            shield_no_cache.cloak_call_count,
-            expected_calls_without_cache,
-            "Incorrect number of cloak calls with cache miss.",
-        )
+        self.assertEqual(sent[1], sent[2])
 
     def test_uncloak_pydantic_model_complete_flow(self):
         """Test complete Pydantic model uncloaking flow.
@@ -921,6 +897,7 @@ class TestCoreFunctionality(TestCase):
                 },
                 "Do not provide both 'prompt', 'message' and 'messages'",
             ),
+            ("number", {"message": 5}, "Message must be string"),
         ]
     )
     def test_ask_validation_errors(self, description, kwargs, expected_error):
@@ -1050,35 +1027,6 @@ class TestCoreFunctionality(TestCase):
         # response_content = uncloaked_response.choices[0].message.content
         self.assertIsInstance(result, MockChatCompletion)
         self.assertEqual(result.choices[0].message.content, "Hello John!")
-
-    def test_ask_cache_miss_message_caching_line_318(self):
-        """Test cache miss scenario that triggers line 318.
-
-        Validates individual message caching behavior on cache miss.
-        """
-
-        def mock_llm(**kwargs):
-            """Return static response string."""
-            return "Response"
-
-        shield = LLMShield(llm_func=mock_llm)
-
-        # Create a conversation that will trigger cache miss and line 318
-        messages = [
-            {"role": "user", "content": "First message with John Doe"},
-            {"role": "assistant", "content": "Got it"},
-            {"role": "user", "content": "Second message"},
-        ]
-
-        # This should trigger:
-        # 1. Cache miss (history not found)
-        # 2. Loop through history messages
-        # 3. Line 318: self._cache.put(conversation_hash(message), entity_map)
-        result = shield.ask(messages=messages)
-
-        self.assertEqual(result, "Response")
-        # Verify cache has entries (indicating line 318 was hit)
-        self.assertGreater(len(shield._cache.cache), 0)
 
     def test_ask_chatcompletion_with_none_content_tool_calls(self):
         """Test ask method with ChatCompletion response with None content.

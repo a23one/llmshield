@@ -2,9 +2,8 @@
 
 Description:
     This module provides a lightweight Least Recently Used (LRU) cache
-    implementation used for storing entity mappings across conversation
-    turns. It enables efficient reuse of entity replacements in multi-turn
-    conversations.
+    implementation used for remembering the entities detected in a message,
+    so earlier messages are not scanned again on every conversation turn.
 
 Classes:
     LRUCache: Generic LRU cache with configurable capacity
@@ -15,12 +14,16 @@ Author:
 
 # Standard Library Imports
 from collections import OrderedDict
+from contextlib import suppress
 
 
 class LRUCache[K, V]:
-    """A simple LRU cache implementation using OrderedDict.
+    """A simple thread-safe LRU cache implementation using OrderedDict.
 
-    Taken directly from: https://llego.dev/posts/implement-lru-cache-python/
+    It has no lock, as each step is atomic. A lock could be held forever in a
+    process that is forked while another thread uses the cache.
+
+    Based on: https://llego.dev/posts/implement-lru-cache-python/
     """
 
     def __init__(self, capacity: int) -> None:
@@ -34,6 +37,10 @@ class LRUCache[K, V]:
         self.cache: OrderedDict[K, V] = OrderedDict()
         self.capacity = capacity
 
+    def __reduce__(self) -> tuple[type, tuple[int]]:
+        """Copy or pickle as an empty cache, without the values in it."""
+        return type(self), (self.capacity,)
+
     def get(self, key: K) -> V | None:
         """Retrieve an item from the cache.
 
@@ -44,10 +51,11 @@ class LRUCache[K, V]:
             V | None: The value associated with the key, or None if not found.
 
         """
-        if key not in self.cache:
+        try:
+            self.cache.move_to_end(key)
+            return self.cache[key]
+        except KeyError:  # It was not there, or another thread removed it
             return None
-        self.cache.move_to_end(key)
-        return self.cache[key]
 
     def put(self, key: K, value: V) -> None:
         """Add an item to the cache.
@@ -57,7 +65,8 @@ class LRUCache[K, V]:
             value (V): The value of the item to add.
 
         """
+        self.cache.pop(key, None)
         self.cache[key] = value
-        self.cache.move_to_end(key)
-        if len(self.cache) > self.capacity:
-            self.cache.popitem(last=False)
+        with suppress(KeyError):  # Another thread can have removed the last
+            while len(self.cache) > self.capacity:
+                self.cache.popitem(last=False)

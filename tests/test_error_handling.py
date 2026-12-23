@@ -141,6 +141,15 @@ class TestValidation(unittest.TestCase):
             validate_prompt_input(messages=[{"content": 123}])
         self.assertIn("content must be string", str(context.exception))
 
+        # Test a message without content or anything in its place
+        for message in (
+            {"role": "assistant"},
+            {"role": "a", "tool_calls": []},
+        ):
+            with self.assertRaises(ValidationError) as context:
+                validate_prompt_input(messages=[message])
+            self.assertIn("missing 'content'", str(context.exception))
+
         # Test non-string delimiter in validate_delimiters (line 148)
         with self.assertRaises(ValidationError) as context:
             validate_delimiters("start", 123)
@@ -148,7 +157,12 @@ class TestValidation(unittest.TestCase):
 
     def test_validate_delimiters_valid(self):  # skipcq: PYL-R0201
         """Test validate_delimiters with valid inputs."""
-        for start, end in [("<", ">"), ("[[", "]]"), ("START", "END")]:
+        for start, end in [
+            ("<", ">"),
+            ("[[", "]]"),
+            ("[1:", ":2]"),
+            ("<" * 10, ">" * 10),
+        ]:
             validate_delimiters(start, end)  # Should not raise
 
     def test_validate_multiple_inputs_all_none(self):
@@ -162,8 +176,23 @@ class TestValidation(unittest.TestCase):
         """Test validate_delimiters with invalid inputs."""
         test_cases = [
             ("", ">", "Start delimiter cannot be empty"),
+            ("<", "", "End delimiter cannot be empty"),
             ("<", "<", "cannot be identical"),
-            ("VERYLONGSTART", ">", "should be short"),
+            ("<" * 11, ">", "should be short"),
+            ("<", ">" * 11, "should be short"),
+            # The label would run into them
+            ("START", ">", "need a symbol"),
+            ("1", ">", "need a symbol"),
+            ("<", "END", "need a symbol"),
+            ("<", "0>", "need a symbol"),
+            ("<", "_", "need a symbol"),
+            # They would break JSON
+            ('"', ">", "not valid in JSON"),
+            ("<", "\\>", "not valid in JSON"),
+            ("<\n", ">", "not valid in JSON"),
+            # One character could belong to two placeholders
+            ("|", "||", "cannot end with the beginning"),
+            ("<|", "><", "cannot end with the beginning"),
         ]
 
         for start, end, expected_msg in test_cases:

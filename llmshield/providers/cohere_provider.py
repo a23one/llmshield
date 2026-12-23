@@ -15,16 +15,8 @@ Author:
 """
 
 # Standard Library Imports
-from collections.abc import Callable, Generator
+from collections.abc import Callable
 from typing import Any
-
-# Optional Third-party Import (cohere)
-try:
-    import cohere  # noqa: F401
-
-    _HAS_COHERE = True
-except ImportError:  # pragma: no cover
-    _HAS_COHERE = False
 
 # Local Imports
 from .base import BaseLLMProvider
@@ -44,6 +36,9 @@ class CohereProvider(BaseLLMProvider):
 
     The llm_func should be client.chat.
     """
+
+    # The last two are of the V1 API
+    text_params = ("documents", "chat_history", "preamble")
 
     def __init__(self, llm_func: Callable):
         """Initialise the Cohere provider.
@@ -117,131 +112,23 @@ class CohereProvider(BaseLLMProvider):
                     return result
         return None
 
-    def prepare_single_message_params(
-        self,
-        cloaked_text: str,
-        input_param: str,
-        stream: bool,
-        **kwargs,
-    ) -> tuple[dict[str, Any], bool]:
-        """Prepare parameters for Cohere single message calls."""
-        prepared_kwargs = kwargs.copy()
-        prepared_kwargs.pop(input_param, None)
-        prepared_kwargs.pop("stream", None)
-        prepared_kwargs["messages"] = [
-            {"role": "user", "content": cloaked_text}
-        ]
-        return prepared_kwargs, stream
-
     def prepare_multi_message_params(
         self,
         cloaked_messages: list[dict],
         stream: bool,
         **kwargs,
     ) -> tuple[dict[str, Any], bool]:
-        """Prepare parameters for Cohere multi-message calls."""
-        prepared_kwargs = kwargs.copy()
-        prepared_kwargs.pop("stream", None)
-        prepared_kwargs["messages"] = cloaked_messages
-        return prepared_kwargs, stream
+        """Prepare parameters for Cohere, which has no stream parameter."""
+        return {**kwargs, "messages": cloaked_messages}, stream
 
-    def execute_multi_message(
-        self,
-        cloaked_messages: list[dict],
-        stream: bool,
-        **kwargs,
-    ) -> tuple[Any, bool]:
-        """Execute multi-message Cohere call.
-
-        Overrides base to handle streaming via the separate
-        chat_stream() method instead of stream=True param.
-        """
-        prepared_kwargs, _ = self.prepare_multi_message_params(
-            cloaked_messages, stream, **kwargs
-        )
-
-        if stream:
-            stream_func = self._get_stream_func()
-            if stream_func is not None:
-                return (
-                    self._stream(stream_func, prepared_kwargs),
-                    True,
-                )
-
-        return self.llm_func(**prepared_kwargs), False
-
-    def execute_single_message(
-        self,
-        cloaked_text: str,
-        input_param: str,
-        stream: bool,
-        **kwargs,
-    ) -> tuple[Any, bool]:
-        """Execute single-message Cohere call."""
-        prepared_kwargs, _ = self.prepare_single_message_params(
-            cloaked_text, input_param, stream, **kwargs
-        )
-
-        if stream:
-            stream_func = self._get_stream_func()
-            if stream_func is not None:
-                return (
-                    self._stream(stream_func, prepared_kwargs),
-                    True,
-                )
-
-        return self.llm_func(**prepared_kwargs), False
-
-    def execute_raw(self, **kwargs) -> Any:
-        """Execute Cohere call without cloaking.
-
-        Strips stream/prompt/message kwargs that Cohere's
-        chat() method does not accept directly.
-        """
-        stream = kwargs.pop("stream", False)
-        prompt = kwargs.pop("prompt", None)
-        message = kwargs.pop("message", None)
-        messages = kwargs.pop("messages", None)
-
-        if messages is None:
-            text = prompt or message or ""
-            messages = [{"role": "user", "content": str(text)}]
-
-        kwargs["messages"] = messages
-
-        if stream:
-            stream_func = self._get_stream_func()
-            if stream_func is not None:
-                return self._stream(stream_func, kwargs)
-
-        return self.llm_func(**kwargs)
-
-    def _get_stream_func(self) -> Callable | None:
-        """Return the cached chat_stream function."""
-        return self._chat_stream
-
-    @staticmethod
-    def _stream(
-        stream_func: Callable,
-        call_kwargs: dict,
-    ) -> Generator[str, None, None]:
-        """Wrap Cohere streaming to yield string chunks."""
-        for event in stream_func(**call_kwargs):
-            if getattr(event, "type", None) == "content-delta" and hasattr(
-                event, "delta"
-            ):
-                msg = getattr(event.delta, "message", None)
-                if msg is not None:
-                    content = getattr(msg, "content", None)
-                    if content is not None:
-                        text = getattr(content, "text", None)
-                        if text:
-                            yield text
+    def call(self, params: dict[str, Any], stream: bool) -> tuple[Any, bool]:
+        """Call Cohere, which streams through a separate function."""
+        if stream and self._chat_stream is not None:
+            return self._chat_stream(**params), True
+        return self.llm_func(**params), False
 
     @classmethod
     def can_handle(cls, llm_func: Callable) -> bool:
         """Check if this is a Cohere API function."""
-        if not _HAS_COHERE:
-            return False
-        func_module = getattr(llm_func, "__module__", "")
+        func_module = getattr(llm_func, "__module__", None) or ""
         return func_module == "cohere" or func_module.startswith("cohere.")

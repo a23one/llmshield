@@ -16,7 +16,6 @@ from unittest.mock import Mock
 
 from llmshield import LLMShield
 from llmshield.error_handling import validate_prompt_input
-from llmshield.utils import conversation_hash
 
 
 class TestAnthropicToolResults(unittest.TestCase):
@@ -74,98 +73,22 @@ class TestAnthropicToolResults(unittest.TestCase):
         self.assertIn("messages", call_args)
         processed_messages = call_args["messages"]
 
-        # Tool result message should be preserved
+        # Tool result is cloaked, and London is the same place in both
         self.assertEqual(len(processed_messages), 3)
         self.assertEqual(
-            processed_messages[2]["content"], messages[2]["content"]
+            processed_messages[0]["content"],
+            "What's the weather in <PLACE_0>?",
         )
-
-    def test_conversation_hash_with_list_content(self):
-        """Test conversation_hash handles list content correctly."""
-        # Single message with list content
-        msg_with_list = {
-            "role": "user",
-            "content": [
+        self.assertEqual(
+            processed_messages[2]["content"],
+            [
                 {
                     "type": "tool_result",
                     "tool_use_id": "call_123",
-                    "content": "Result data",
+                    "content": "15°C, Partly cloudy in <PLACE_0>",
                 }
             ],
-        }
-
-        hash1 = conversation_hash(msg_with_list)
-        self.assertIsInstance(hash1, int)
-
-        # Same content should produce same hash
-        msg_with_list_copy = {
-            "role": "user",
-            "content": [
-                {
-                    "type": "tool_result",
-                    "tool_use_id": "call_123",
-                    "content": "Result data",
-                }
-            ],
-        }
-        hash2 = conversation_hash(msg_with_list_copy)
-        self.assertEqual(hash1, hash2)
-
-        # Different content should produce different hash
-        msg_different = {
-            "role": "user",
-            "content": [
-                {
-                    "type": "tool_result",
-                    "tool_use_id": "call_456",
-                    "content": "Different data",
-                }
-            ],
-        }
-        hash3 = conversation_hash(msg_different)
-        self.assertNotEqual(hash1, hash3)
-
-    def test_conversation_hash_list_of_messages_with_list_content(self):
-        """Test conversation_hash with list messages having list content."""
-        messages = [
-            {"role": "user", "content": "Test message"},
-            {
-                "role": "user",
-                "content": [
-                    {
-                        "type": "tool_result",
-                        "tool_use_id": "123",
-                        "content": "data",
-                    }
-                ],
-            },
-            {"role": "assistant", "content": "Response"},
-        ]
-
-        hash_value = conversation_hash(messages)
-        self.assertIsInstance(hash_value, int)
-
-    def test_cloaking_skips_list_content(self):
-        """Test that cloaking skips messages with list content."""
-        shield = LLMShield()
-
-        # Message with list content should not be cloaked
-        msg = {
-            "role": "user",
-            "content": [
-                {
-                    "type": "tool_result",
-                    "tool_use_id": "123",
-                    "content": "data",
-                }
-            ],
-        }
-
-        cloaked_msg = shield._cloak_message(msg, {})
-
-        # Content should remain unchanged
-        self.assertEqual(cloaked_msg["content"], msg["content"])
-        self.assertEqual(cloaked_msg["role"], msg["role"])
+        )
 
     def test_ask_caching_with_tool_results(self):
         """Test that caching works correctly with tool result messages."""

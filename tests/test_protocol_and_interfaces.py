@@ -15,12 +15,10 @@ Author:
 """
 
 import unittest
-from io import BytesIO
-from pathlib import Path
 
 from parameterized import parameterized
 
-from llmshield.utils import PydanticLike, _should_cloak_input
+from llmshield.utils import PydanticLike
 
 
 class TestProtocolAndInterfaces(unittest.TestCase):
@@ -110,82 +108,6 @@ class TestProtocolAndInterfaces(unittest.TestCase):
         validated = ComplexPydanticLike.model_validate(new_data)
         self.assertIsInstance(validated, ComplexPydanticLike)
         self.assertEqual(validated.data["user"]["id"], 2)
-
-    @parameterized.expand(
-        [
-            # String inputs - should be cloaked
-            ("Hello world", True, "String input should be cloaked"),
-            ("", True, "Empty string should be cloaked"),
-            (
-                "Contains PII: john@example.com",
-                True,
-                "String with PII should be cloaked",
-            ),
-            (
-                "Dr. Smith called today",
-                True,
-                "String with names should be cloaked",
-            ),
-            (
-                "Contact 555-123-4567",
-                True,
-                "String with phone should be cloaked",
-            ),
-        ]
-    )
-    def test_should_cloak_input_string_types(
-        self, input_value, expected_result, description
-    ):
-        """Test cloaking decisions for string input types."""
-        result = _should_cloak_input(input_value)
-        self.assertEqual(result, expected_result, description)
-
-    @parameterized.expand(
-        [
-            # List inputs - should be cloaked
-            (["Hello", "world"], True, "String list should be cloaked"),
-            ([], True, "Empty list should be cloaked"),
-            (["Dr. Smith", "john@example.com"], True, "List with PII"),
-            ([1, 2, 3], True, "Numeric list should be cloaked"),
-            (["mixed", 123, {"nested": "data"}], True, "Mixed list cloaked"),
-        ]
-    )
-    def test_should_cloak_input_list_types(
-        self, input_value, expected_result, description
-    ):
-        """Test cloaking decisions for list input types."""
-        result = _should_cloak_input(input_value)
-        self.assertEqual(result, expected_result, description)
-
-    @parameterized.expand(
-        [
-            # Non-cloak inputs - various types that shouldn't be cloaked
-            ({"key": "value"}, False, "Dictionary should not be cloaked"),
-            (
-                Path("/path/to/file"),
-                False,
-                "Path object should not be cloaked",
-            ),
-            (
-                BytesIO(b"binary data"),
-                False,
-                "File-like object should not be cloaked",
-            ),
-            (b"raw bytes", False, "Bytes should not be cloaked"),
-            (("tuple", "data"), False, "Tuple should not be cloaked"),
-            (123, False, "Integer should not be cloaked"),
-            (123.45, False, "Float should not be cloaked"),
-            (None, False, "None should not be cloaked"),
-            (True, False, "Boolean should not be cloaked"),
-            ({1, 2, 3}, False, "Set should not be cloaked"),
-        ]
-    )
-    def test_should_cloak_input_non_cloak_types(
-        self, input_value, expected_result, description
-    ):
-        """Test cloaking decisions for types that should not be cloaked."""
-        result = _should_cloak_input(input_value)
-        self.assertEqual(result, expected_result, description)
 
     def test_incomplete_protocol_implementation(self):
         """Test class missing model_validate is not PydanticLike."""
@@ -311,89 +233,6 @@ class TestProtocolAndInterfaces(unittest.TestCase):
         # Should support validation
         validated = type(impl).model_validate({"test": "validation"})
         self.assertIsInstance(validated, type(impl))
-
-    @parameterized.expand(
-        [
-            # Subclasses of basic types
-            (
-                "CustomString",
-                str,
-                "hello world",
-                True,
-                "String subclass cloaked",
-            ),
-            (
-                "CustomList",
-                list,
-                ["item1", "item2"],
-                True,
-                "List subclass cloaked",
-            ),
-            (
-                "CustomDict",
-                dict,
-                {"key": "value"},
-                False,
-                "Dict subclass should not be cloaked",
-            ),
-        ]
-    )
-    def test_input_type_classification_boundary_cases(
-        self, class_name, base_type, init_value, expected_result, description
-    ):
-        """Test boundary cases in input type classification.
-
-        This tests edge cases and boundary conditions in the logic
-        that determines which inputs should be processed for cloaking.
-        """
-        # Create custom subclass dynamically
-        CustomClass = type(class_name, (base_type,), {})
-        custom_instance = CustomClass(init_value)
-
-        result = _should_cloak_input(custom_instance)
-        self.assertEqual(result, expected_result, description)
-
-    @parameterized.expand(
-        [
-            (
-                "function",
-                lambda: "function",
-                False,
-                "Function should not be cloaked",
-            ),
-            (
-                "lambda",
-                lambda: "lambda",
-                False,
-                "Lambda should not be cloaked",
-            ),
-            (
-                "custom_object_with_str",
-                None,
-                False,
-                "Custom object should not be cloaked",
-            ),
-        ]
-    )
-    def test_input_type_classification_callable_and_custom_objects(
-        self, obj_type, obj_factory, expected_result, description
-    ):
-        """Test cloaking decisions for callable and custom objects."""
-        if obj_type == "custom_object_with_str":
-            # Create custom object with __str__
-            class CustomObject:
-                """Custom object with string representation."""
-
-                def __str__(self):
-                    """Return string representation."""
-                    return "custom object"
-
-            obj = CustomObject()
-        else:
-            obj = obj_factory
-
-        result = _should_cloak_input(obj)
-        self.assertEqual(result, expected_result, description)
 
 
 if __name__ == "__main__":

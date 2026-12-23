@@ -8,14 +8,13 @@ Author: LLMShield by brainpolo, 2025-2026
 """
 
 import unittest
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import Mock
 
-import llmshield.providers.google_provider as google_mod
-from llmshield.detection_utils import (
-    extract_google_content,
-    extract_response_content,
-    is_google_response_like,
-)
+from google.genai.types import GenerateContentConfig
+from parameterized import parameterized
+
+from llmshield import LLMShield
+from llmshield.detection_utils import is_google_response_like
 from llmshield.providers.google_provider import GoogleProvider
 from llmshield.uncloak_response import _uncloak_response
 
@@ -134,463 +133,240 @@ class TestGoogleProviderCanHandle(unittest.TestCase):
     def test_google_genai_module(self):
         """Test detection via google.genai in module."""
         func = _make_google_func()
-        with patch.object(google_mod, "_HAS_GOOGLE_GENAI", True):
-            self.assertTrue(GoogleProvider.can_handle(func))
+        self.assertTrue(GoogleProvider.can_handle(func))
 
     def test_google_genai_submodule(self):
         """Test detection via google.genai submodule."""
         func = Mock()
         func.__module__ = "google.genai._api_client"
         func.__qualname__ = "Models.generate_content"
-        with patch.object(google_mod, "_HAS_GOOGLE_GENAI", True):
-            self.assertTrue(GoogleProvider.can_handle(func))
+        self.assertTrue(GoogleProvider.can_handle(func))
 
     def test_non_google_function(self):
         """Test non-Google function is rejected."""
         func = Mock()
         func.__module__ = "openai.chat"
         func.__qualname__ = "Chat.create"
-        with patch.object(google_mod, "_HAS_GOOGLE_GENAI", True):
-            self.assertFalse(GoogleProvider.can_handle(func))
-
-    def test_without_sdk_installed(self):
-        """Test returns False when google-genai not installed."""
-        func = _make_google_func()
-        with patch.object(google_mod, "_HAS_GOOGLE_GENAI", False):
-            self.assertFalse(GoogleProvider.can_handle(func))
+        self.assertFalse(GoogleProvider.can_handle(func))
 
 
 class TestGoogleProviderExecute(unittest.TestCase):
-    """Test GoogleProvider execute methods."""
+    """Test the requests that GoogleProvider makes."""
 
     def setUp(self):
         """Set up test fixtures."""
-        self.mock_response = _make_simple_response()
-        self.mock_llm_func = Mock(return_value=self.mock_response)
-        self.mock_llm_func.__name__ = "generate_content"
-        self.mock_llm_func.__qualname__ = "Models.generate_content"
-        self.mock_llm_func.__module__ = "google.genai.models"
+        self.llm_func = _make_google_func()
+        self.provider = GoogleProvider(self.llm_func)
 
-        self.mock_types = MagicMock()
+    def request(self, messages, **kwargs):
+        """Return the arguments that generate_content is called with."""
+        self.provider.execute_multi_message(messages, False, **kwargs)
+        return self.llm_func.call_args.kwargs
 
-    def _make_provider(self):
-        """Create provider with mocked google_types."""
-        return GoogleProvider(self.mock_llm_func)
-
-    def test_execute_single_message(self):
-        """Test single message execution."""
-        provider = self._make_provider()
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            response, stream = provider.execute_single_message(
-                "Hello <PERSON_0>",
-                "prompt",
-                False,
-                model="gemini-2.5-flash",
-            )
-
-        self.assertEqual(response, self.mock_response)
+    def test_single_message(self):
+        """Test a prompt becomes a user message."""
+        response, stream = self.provider.execute_single_message(
+            "Hello <PERSON_0>", "prompt", False, prompt="Hello Tom", model="m"
+        )
+        self.assertEqual(response, self.llm_func.return_value)
         self.assertFalse(stream)
-        self.mock_llm_func.assert_called_once()
-        call_kwargs = self.mock_llm_func.call_args[1]
-        self.assertEqual(call_kwargs["model"], "gemini-2.5-flash")
-        self.assertIn("contents", call_kwargs)
-        self.mock_types.Part.from_text.assert_called_once_with(
-            text="Hello <PERSON_0>"
+        self.llm_func.assert_called_once_with(
+            model="m",
+            contents=[
+                {"role": "user", "parts": [{"text": "Hello <PERSON_0>"}]}
+            ],
         )
 
-    def test_execute_multi_message(self):
-        """Test multi-message execution."""
-        provider = self._make_provider()
-        messages = [
-            {"role": "system", "content": "Be helpful"},
-            {"role": "user", "content": "Hello"},
-            {"role": "assistant", "content": "Hi"},
-            {"role": "user", "content": "Bye"},
-        ]
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            response, stream = provider.execute_multi_message(
-                messages,
-                False,
-                model="gemini-2.5-flash",
-                temperature=0.7,
-            )
-
-        self.assertEqual(response, self.mock_response)
-        self.assertFalse(stream)
-        # System goes to config, not Content
-        # user + model + user = 3 Content calls
-        self.assertEqual(self.mock_types.Content.call_count, 3)
-        # Config should have system_instruction + temp
-        self.mock_types.GenerateContentConfig.assert_called_once()
-        config_kw = self.mock_types.GenerateContentConfig.call_args[1]
-        self.assertEqual(config_kw["system_instruction"], "Be helpful")
-        self.assertEqual(config_kw["temperature"], 0.7)
-
-    def test_execute_raw(self):
-        """Test raw execution without cloaking."""
-        provider = self._make_provider()
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            response = provider.execute_raw(
-                prompt="Hello",
-                model="gemini-2.5-flash",
-            )
-
-        self.assertEqual(response, self.mock_response)
-        self.mock_llm_func.assert_called_once()
-
-    def test_max_tokens_translation(self):
-        """Test max_tokens translates to max_output_tokens."""
-        provider = self._make_provider()
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            provider.execute_single_message(
-                "Hello",
-                "prompt",
-                False,
-                model="gemini-2.5-flash",
-                max_tokens=1000,
-            )
-
-        config_kw = self.mock_types.GenerateContentConfig.call_args[1]
-        self.assertNotIn("max_tokens", config_kw)
-        self.assertEqual(config_kw["max_output_tokens"], 1000)
-
-    def test_config_passthrough(self):
-        """Test user-provided config is used as-is."""
-        provider = self._make_provider()
-        custom_config = MagicMock()
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            provider.execute_single_message(
-                "Hello",
-                "prompt",
-                False,
-                model="gemini-2.5-flash",
-                config=custom_config,
-            )
-
-        call_kwargs = self.mock_llm_func.call_args[1]
-        self.assertEqual(call_kwargs["config"], custom_config)
-        # GenerateContentConfig should NOT be called
-        self.mock_types.GenerateContentConfig.assert_not_called()
-
-    def test_assistant_role_mapped_to_model(self):
-        """Test assistant role maps to 'model'."""
-        provider = self._make_provider()
-        messages = [
-            {"role": "assistant", "content": "Hi"},
-        ]
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            provider.execute_multi_message(
-                messages,
-                False,
-                model="gemini-2.5-flash",
-            )
-
-        content_kw = self.mock_types.Content.call_args[1]
-        self.assertEqual(content_kw["role"], "model")
-
-    def test_none_content_handled(self):
-        """Test None content defaults to empty string."""
-        provider = self._make_provider()
-        messages = [
-            {"role": "user", "content": None},
-        ]
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            provider.execute_multi_message(
-                messages,
-                False,
-                model="gemini-2.5-flash",
-            )
-
-        self.mock_types.Part.from_text.assert_called_once_with(text="")
-
-    def test_streaming_returns_generator(self):
-        """Test streaming returns a generator."""
-        mock_chunk = Mock()
-        mock_chunk.text = "Hello"
-        mock_stream_func = Mock(return_value=[mock_chunk])
-
-        mock_models = Mock()
-        mock_models.generate_content_stream = mock_stream_func
-        self.mock_llm_func.__self__ = mock_models
-
-        provider = self._make_provider()
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            response, stream = provider.execute_single_message(
-                "Hello",
-                "prompt",
-                True,
-                model="gemini-2.5-flash",
-            )
-
-        self.assertTrue(stream)
-        chunks = list(response)
-        self.assertEqual(chunks, ["Hello"])
-
-    def test_streaming_fallback_no_stream_func(self):
-        """Test streaming falls back when no stream func."""
-        provider = self._make_provider()
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            response, stream = provider.execute_single_message(
-                "Hello",
-                "prompt",
-                True,
-                model="gemini-2.5-flash",
-            )
-
-        # Falls back to non-streaming
-        self.assertFalse(stream)
-        self.assertEqual(response, self.mock_response)
-
-    def test_kwargs_passthrough_to_config(self):
-        """Test extra kwargs pass through to config."""
-        provider = self._make_provider()
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            provider.execute_single_message(
-                "Hello",
-                "prompt",
-                False,
-                model="gemini-2.5-flash",
-                temperature=0.5,
-                top_p=0.9,
-                top_k=40,
-            )
-
-        config_kw = self.mock_types.GenerateContentConfig.call_args[1]
-        self.assertEqual(config_kw["temperature"], 0.5)
-        self.assertEqual(config_kw["top_p"], 0.9)
-        self.assertEqual(config_kw["top_k"], 40)
-
-    def test_no_config_when_no_params(self):
-        """Test no config built when no config params."""
-        provider = self._make_provider()
-        messages = [
-            {"role": "user", "content": "Hello"},
-        ]
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            provider.execute_multi_message(
-                messages,
-                False,
-                model="gemini-2.5-flash",
-            )
-
-        # No config params, so GenerateContentConfig
-        # should not be called
-        self.mock_types.GenerateContentConfig.assert_not_called()
-        call_kwargs = self.mock_llm_func.call_args[1]
-        self.assertNotIn("config", call_kwargs)
-
-    def test_list_content_converted(self):
-        """Test list content is converted to string."""
-        provider = self._make_provider()
-        messages = [
-            {
-                "role": "user",
-                "content": ["part1", "part2"],
-            },
-        ]
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            provider.execute_multi_message(
-                messages,
-                False,
-                model="gemini-2.5-flash",
-            )
-
-        self.mock_types.Part.from_text.assert_called_once_with(
-            text="['part1', 'part2']"
+    def test_conversation(self):
+        """Test roles, the system instruction and other parameters."""
+        request = self.request(
+            [
+                {"role": "system", "content": "Be helpful"},
+                {"role": "user", "content": "Hello"},
+                {"role": "assistant", "content": "Hi"},
+                {"role": "user", "content": None},
+            ],
+            temperature=0.7,
+            max_tokens=100,
         )
-
-    def test_tools_conversion(self):
-        """Test OpenAI-style tools are converted to Google format."""
-        provider = self._make_provider()
-        tools = [
+        self.assertEqual(
+            request,
             {
-                "type": "function",
-                "function": {
-                    "name": "search",
-                    "description": "Search the web",
-                    "parameters": {"type": "object"},
+                "contents": [
+                    {"role": "user", "parts": [{"text": "Hello"}]},
+                    {"role": "model", "parts": [{"text": "Hi"}]},
+                    {"role": "user", "parts": [{"text": ""}]},
+                ],
+                "config": {
+                    "system_instruction": "Be helpful",
+                    "temperature": 0.7,
+                    "max_output_tokens": 100,
                 },
             },
-            {"custom_tool": True},
-        ]
+        )
 
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            provider.execute_single_message(
-                "Hello",
-                "prompt",
-                False,
-                model="gemini-2.5-flash",
-                tools=tools,
-            )
-
-        config_kw = self.mock_types.GenerateContentConfig.call_args[1]
-        converted = config_kw["tools"]
-        self.assertEqual(len(converted), 2)
+    def test_content_blocks(self):
+        """Test text and other parts keep their places."""
+        image = {"inline_data": {"mime_type": "image/png", "data": b"0"}}
+        request = self.request(
+            [
+                {
+                    "role": "user",
+                    "content": ["a", {"type": "text", "text": "b"}, image],
+                }
+            ]
+        )
         self.assertEqual(
-            converted[1]["function_declarations"][0]["name"],
-            "search",
+            request["contents"][0]["parts"],
+            [{"text": "a"}, {"text": "b"}, image],
         )
 
-    def test_assistant_tool_call_with_content(self):
-        """Test assistant message with both content and tool_calls."""
-        provider = self._make_provider()
-        messages = [
-            {
-                "role": "assistant",
-                "content": "Calling tool",
-                "tool_calls": [
-                    {
-                        "id": "call_1",
-                        "function": {
-                            "name": "search",
-                            "arguments": '{"q": "test"}',
-                        },
-                    }
-                ],
-            },
+    @parameterized.expand(
+        [
+            ("json", '{"q": "x"}', {"q": "x"}),
+            ("dict", {"q": "x"}, {"q": "x"}),
+            ("invalid_json", "{", {"INVALID_JSON": "{"}),
         ]
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            provider.execute_multi_message(
-                messages,
-                False,
-                model="gemini-2.5-flash",
-            )
-
-        # Content text AND function response should be parts
-        self.mock_types.Part.from_text.assert_called_once_with(
-            text="Calling tool"
+    )
+    def test_tool_call_and_result(self, _name, arguments, expected):
+        """Test a tool result takes its name from the tool call."""
+        function = {"name": "search", "arguments": arguments}
+        request = self.request(
+            [
+                {
+                    "role": "assistant",
+                    "content": "Searching",
+                    "tool_calls": [{"id": "1", "function": function}],
+                },
+                {"role": "tool", "tool_call_id": "1", "content": "found"},
+            ]
+        )
+        call, result = (
+            {"function_response": {"name": "search", "response": response}}
+            for response in ({"call": expected}, {"result": "found"})
+        )
+        self.assertEqual(
+            request["contents"],
+            [
+                {"role": "model", "parts": [{"text": "Searching"}, call]},
+                {"role": "user", "parts": [result]},
+            ],
         )
 
-    def test_tool_call_bad_json_args(self):
-        """Test tool call with invalid JSON arguments."""
-        provider = self._make_provider()
-        messages = [
-            {
-                "role": "assistant",
-                "content": "",
-                "tool_calls": [
-                    {
-                        "id": "call_1",
-                        "function": {
-                            "name": "search",
-                            "arguments": "not valid json{",
-                        },
-                    }
-                ],
-            },
+    def test_results_of_several_tools(self):
+        """Test every result has the name of the tool it is from."""
+        names = {"1": "search", "2": "send"}
+        calls = [
+            {"id": number, "function": {"name": name, "arguments": "{}"}}
+            for number, name in names.items()
         ]
-
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            provider.execute_multi_message(
-                messages,
-                False,
-                model="gemini-2.5-flash",
-            )
-
-        # Bad JSON should be caught, args become {}
-        self.mock_types.Part.from_function_response.assert_called_once()
-        call_kwargs = self.mock_types.Part.from_function_response.call_args[1]
-        self.assertEqual(call_kwargs["response"], {"call": {}})
-
-    def test_tool_result_message(self):
-        """Test tool result message conversion."""
-        provider = self._make_provider()
-        messages = [
-            {
-                "role": "tool",
-                "content": "result data",
-                "tool_call_id": "call_1",
-                "name": "search",
-            },
+        results = [
+            {"role": "tool", "tool_call_id": number, "content": number}
+            for number in ("2", "1")
         ]
+        named = {"role": "tool", "name": "other", "content": "3"}
+        request = self.request(
+            [{"role": "assistant", "tool_calls": calls}, *results, named]
+        )
+        self.assertEqual(
+            [
+                part["function_response"]
+                for content in request["contents"][1:]
+                for part in content["parts"]
+            ],
+            [
+                {"name": "send", "response": {"result": "2"}},
+                {"name": "search", "response": {"result": "1"}},
+                {"name": "other", "response": {"result": "3"}},
+            ],
+        )
 
-        with patch.object(
-            google_mod,
-            "_google_types",
-            self.mock_types,
-        ):
-            provider.execute_multi_message(
-                messages,
-                False,
-                model="gemini-2.5-flash",
-            )
+    def test_tools(self):
+        """Test OpenAI-style tools are converted, and others kept."""
+        function = {"name": "search", "parameters": {"type": "object"}}
+        request = self.request(
+            [{"role": "user", "content": "Hi"}],
+            tools=[
+                {"type": "function", "function": function},
+                {"google_search": {}},
+            ],
+        )
+        self.assertEqual(
+            request["config"]["tools"],
+            [
+                {"google_search": {}},
+                {"function_declarations": [{**function, "description": ""}]},
+            ],
+        )
 
-        self.mock_types.Part.from_function_response.assert_called_once()
-        call_kwargs = self.mock_types.Part.from_function_response.call_args[1]
-        self.assertEqual(call_kwargs["name"], "search")
+    @parameterized.expand(
+        [
+            ("nothing", None, "From message"),
+            ("text", "Given", ["Given", "From message"]),
+            ("list", ["Given"], ["Given", "From message"]),
+            (
+                "content",
+                {"parts": [{"text": "Given"}]},
+                [{"text": "Given"}, "From message"],
+            ),
+        ]
+    )
+    def test_system_instructions_are_combined(self, _name, given, expected):
+        """Test neither system instruction is dropped."""
+        request = self.request(
+            [{"role": "system", "content": "From message"}],
+            system_instruction=given,
+        )
+        self.assertEqual(request["config"]["system_instruction"], expected)
+
+    @parameterized.expand(
+        [
+            ("dict", dict, "system_instruction"),
+            ("rest_api", dict, "systemInstruction"),
+            ("sdk", GenerateContentConfig, "system_instruction"),
+        ]
+    )
+    def test_config_is_cloaked_and_kept(self, _name, config_type, param):
+        """Test the system instruction within a config is not leaked."""
+        self.llm_func.return_value = "OK <PERSON_0>"
+        response = LLMShield(llm_func=self.llm_func).ask(
+            prompt="Hi",
+            model="m",
+            temperature=0.5,
+            config=config_type(
+                **{param: "You assist Priya Sharma."},
+                temperature=0.1,
+                top_k=40,
+            ),
+        )
+        self.assertEqual(response, "OK Priya Sharma")
+        self.assertEqual(
+            self.llm_func.call_args.kwargs["config"],
+            {
+                "system_instruction": "You assist <PERSON_0>.",
+                "temperature": 0.5,
+                "top_k": 40,
+            },
+        )
+
+    def test_streaming(self):
+        """Test the separate stream function of the client is used."""
+        models = Mock()
+        self.llm_func.__self__ = models
+        response, stream = self.provider.execute_single_message(
+            "Hello", "prompt", True, model="m"
+        )
+        self.assertTrue(stream)
+        self.assertEqual(response, models.generate_content_stream.return_value)
+        self.llm_func.assert_not_called()
+
+    def test_streaming_without_stream_function(self):
+        """Test the response comes in one go without a stream function."""
+        response, stream = self.provider.execute_single_message(
+            "Hello", "prompt", True, model="m"
+        )
+        self.assertFalse(stream)
+        self.assertEqual(response, self.llm_func.return_value)
 
 
 class TestGoogleResponseDetection(unittest.TestCase):
@@ -641,20 +417,6 @@ class TestGoogleResponseDetection(unittest.TestCase):
     def test_string_not_detected(self):
         """Test plain string not detected as Google."""
         self.assertFalse(is_google_response_like("hello"))
-
-    def test_extract_google_content(self):
-        """Test content extraction from Google response."""
-        resp = _make_simple_response("Hello world")
-        self.assertEqual(extract_google_content(resp), "Hello world")
-
-    def test_extract_google_content_non_google(self):
-        """Test extraction returns None for non-Google."""
-        self.assertIsNone(extract_google_content("hello"))
-
-    def test_extract_response_content_google(self):
-        """Test universal extractor handles Google."""
-        resp = _make_simple_response("Hello world")
-        self.assertEqual(extract_response_content(resp), "Hello world")
 
 
 class TestGoogleResponseUncloaking(unittest.TestCase):

@@ -61,15 +61,18 @@ shield = LLMShield(llm_func=client.chat.completions.create)
 
 # Single request with automatic protection
 messages = [
-    {"role": "user", "content": "Draft an email to Sarah Johnson at sarah.j@techcorp.com"}
+    {
+        "role": "user",
+        "content": "Draft an email to Sarah Johnson at sarah.j@techcorp.com",
+    }
 ]
 response = shield.ask(model="gpt-4", messages=messages)
 
 # Multi-turn conversation with entity consistency
 messages = [
-    {"role": "user", "content": "I'm John Smith from DataCorp"},
+    {"role": "user", "content": "I'm John Smith from Acme Corp"},
     {"role": "assistant", "content": "Hello! How can I help you?"},
-    {"role": "user", "content": "Email me at john@datacorp.com"}
+    {"role": "user", "content": "Email me at john@acme.com"},
 ]
 response = shield.ask(model="gpt-4", messages=messages)
 ```
@@ -78,12 +81,99 @@ response = shield.ask(model="gpt-4", messages=messages)
 
 ```python
 messages = [
-    {"role": "user", "content": "Generate a report about Jane Doe (jane@example.com)"}
+    {
+        "role": "user",
+        "content": "Generate a report about Jane Doe (jane@example.com)",
+    }
 ]
 response_stream = shield.ask(model="gpt-4", messages=messages, stream=True)
 
 for chunk in response_stream:
     print(chunk, end="", flush=True)
+```
+
+### Async Support
+
+With an asynchronous client, await the result:
+
+```python
+from openai import AsyncOpenAI
+
+client = AsyncOpenAI(api_key="your-api-key")
+shield = LLMShield(llm_func=client.chat.completions.create)
+
+response = await shield.ask(model="gpt-4", messages=messages)
+
+async for chunk in await shield.ask(
+    model="gpt-4", messages=messages, stream=True
+):
+    print(chunk, end="", flush=True)
+```
+
+To stop reading early, close the stream with `stream.close()`, or `await stream.aclose()` if it is asynchronous. This also closes the connection, so the provider stops writing. A `for` loop over `shield.ask(...)` does this by itself when you `break`.
+
+> **Note:** The asynchronous Cohere and xAI clients, and your own asynchronous generators, return a stream directly. Use `async for chunk in shield.ask(..., stream=True)` for these, without `await`.
+
+### Structured Output and Tools
+
+Use the `parse` function of the SDK as the LLM function. The model that it creates is restored:
+
+```python
+from pydantic import BaseModel
+
+
+class Customer(BaseModel):
+    name: str
+    city: str
+
+
+shield = LLMShield(llm_func=client.chat.completions.parse)
+response = shield.ask(
+    model="gpt-4o", messages=messages, response_format=Customer
+)
+customer = response.choices[
+    0
+].message.parsed  # Customer(name="Sarah Johnson", ...)
+```
+
+> **Note:** The SDK creates the model while it still holds placeholders. So use `str` for personal information, as a field such as `EmailStr` refuses `<EMAIL_0>`.
+
+To continue after a tool call, add the message of the response to the conversation, as you would without a shield. All its text is cloaked again:
+
+```python
+messages.append(response.choices[0].message)
+messages.append(
+    {"role": "tool", "tool_call_id": tool_call.id, "content": result}
+)
+response = shield.ask(model="gpt-4o", messages=messages, tools=tools)
+```
+
+Google's SDK can call your functions itself. They receive the real values, while Google only receives placeholders, also in their results and error messages:
+
+```python
+def find_customer(name: str) -> dict:
+    """Find a customer by name."""
+    return database.find(name)  # Called with "Sarah Johnson"
+
+
+shield = LLMShield(llm_func=client.models.generate_content)
+response = shield.ask(
+    model="gemini-2.5-flash",
+    prompt="Find Sarah Johnson",
+    tools=[find_customer],
+)
+```
+
+### Your Own LLM Function
+
+Any function that takes a `prompt`, a `message` or `messages` works. It only receives `stream` if it has that parameter.
+
+```python
+def my_llm(prompt: str) -> str: ...
+
+
+shield = LLMShield(llm_func=my_llm)
+response = shield.ask(prompt="Hi, I'm John (john@example.com)")
 ```
 
 ### Manual Protection (Advanced)
@@ -109,7 +199,20 @@ restored_response = shield.uncloak(llm_response, entity_map)
 
 > **Important:** Individual `cloak()` and `uncloak()` methods support single messages only and do not maintain conversation history. For multi-turn conversations with entity consistency across messages, use the `ask()` method.
 
-> **Note:** PII cloaking only applies to text-based inputs (`str`, `list[str]`, and `messages`). Non-text inputs such as file paths, binary data, and Pydantic models are passed through to the LLM without cloaking, as PII detection requires scannable text content.
+### What Gets Cloaked
+
+`ask()` cloaks all text that it sends in:
+
+- `prompt` and `message`
+- `messages`, including lists of content blocks, tool calls, tool results and text documents
+- System instructions, given as a message, as `system`, `system_prompt` or `system_instruction`, or within Google's `config`
+- `prediction` of OpenAI, and `documents` of Cohere
+
+> **Important:** Images, PDFs and other files are sent as they are, as they hold no text that can be scanned. Tool definitions and other parameters, such as `metadata` or the `name` of a message, are not cloaked either, so keep PII out of them. The same goes for the results of tools that the provider or its SDK runs through MCP.
+
+> **Note:** While streaming, only the text of the first answer is returned. To receive tool calls, or several answers with `n`, do not use `stream=True`.
+
+> **Note:** Signed reasoning, such as the `thinking` blocks of Anthropic, keeps its placeholders, as it has to be sent back exactly as it was received.
 
 ## High-Level Data Flow
 
@@ -117,9 +220,9 @@ restored_response = shield.uncloak(llm_response, entity_map)
 
 ```mermaid
 graph LR
-    A["Raw Input<br/>'Contact Dr. Smith at smith@hospital.org'"] --> B["Entity Detection<br/>PERSON: Dr. Smith<br/>EMAIL: smith@hospital.org"]
+    A["Raw Input<br/>'Contact Dr. Smith at smith@hospital.org'"] --> B["Entity Detection<br/>PERSON: Smith<br/>EMAIL: smith@hospital.org"]
 
-    B --> C["PII Anonymisation<br/>'Contact <PERSON_0> at <EMAIL_1>'"]
+    B --> C["PII Anonymisation<br/>'Contact Dr. <PERSON_0> at <EMAIL_1>'"]
 
     C --> D["LLM Processing<br/>Safe text sent to<br/>OpenAI, Claude, etc."]
 
@@ -175,7 +278,7 @@ graph LR
     end
 
     subgraph Memory ["State Management System"]
-        G["Singleton Dictionary Cache<br/>LRU Conversation Cache<br/>Hash-Based Entity Mapping<br/>O(1) Lookup Complexity<br/>95% Memory Reduction"]
+        G["Shared Entity Dictionaries<br/>LRU Cache of Detected Entities<br/>Hash-Based Message Recognition<br/>O(1) Lookup Complexity"]
     end
 
     %% Primary data flow
@@ -186,8 +289,7 @@ graph LR
     E --> F
 
     %% State management interactions
-    Memory -.->|"Read/Write<br/>Entity Maps"| C
-    Memory -.->|"Consistency<br/>Validation"| E
+    Memory -.->|"Recalls Entities of<br/>Earlier Messages"| B
 
     %% Styling
     classDef inputStyle fill:#f8f9fa,stroke:#495057,stroke-width:2px,color:#212529
@@ -215,14 +317,54 @@ The library detects and protects the following entity types:
 
 | Entity Type | Examples | Placeholder Format |
 |-------------|----------|--------------------|
-| **Person** | John Doe, Dr. Smith | `<PERSON_0>` |
-| **Organisation** | Acme Corp, NHS | `<ORGANISATION_0>` |
+| **Person** | John Doe, or Smith in Dr. Smith | `<PERSON_0>` |
+| **Organisation** | Acme Corp, Toyota | `<ORGANISATION_0>` |
 | **Place** | London, Main Street | `<PLACE_0>` |
 | **Email** | user@domain.com | `<EMAIL_0>` |
-| **Phone** | +1-555-0123 | `<PHONE_0>` |
-| **URL** | https://example.com | `<URL_0>` |
+| **Phone** | +1-555-0123, 020 7946 0958 | `<PHONE_0>` |
+| **URL** | https://example.com, www.example.com, postgres://user:password@host/db | `<URL_0>` |
 | **Credit Card** | 4111-1111-1111-1111 | `<CREDIT_CARD_0>` |
 | **IP Address** | 192.168.1.1 | `<IP_ADDRESS_0>` |
+
+### What Is Not Detected
+
+Detection uses lists and patterns, not a language model, so it cannot find everything. These stay visible:
+
+- **Other kinds of data** - Dates of birth, social security, passport and bank account numbers, coordinates, postcodes and IPv6 addresses
+- **Surnames that are ordinary words, on their own** - `We asked Brown`, `J. Brown` and `"last_name": "Brown"`. They are hidden next to a first name (`Emma Brown`), after a title or rank (`Mr Brown`, `Sgt. Brown`, but not `Major Brown` or `General Brown`), and wherever they are repeated after `Emma Brown`. A short East Asian name can be made of two such words, as in `Park Min` and `Sun Hong`. A rare surname that is two words in one, such as `Winehouse`, is also only hidden next to a first name. About 2,300 common ones, such as `Goodfellow`, are always hidden
+- **Places and companies that are ordinary words, at the start of a sentence, line or list item** - `Reading is a town`. About 70 well-known ones, such as `Reading`, `Baker` and `Shell`, are hidden in the middle of a sentence (`We flew to Nice`), before a verb such as `said` or `called`, after an initial or a greeting (`J. Baker`, `Dear Baker`), and if they fill a whole table cell or field (`"city": "Reading"`)
+- **First names that are ordinary words, at the start of a sentence** - `Mark finished it`, as it could also be `Mark finished tasks as done`. They are hidden before about 40 common verbs (`Mark is`, `Mark said`) or another first name (`Mark and Priya`), in the middle of a sentence, and on a line or in a table cell of their own. A few rare ones, such as `Charity`, are not recognised as names
+- **Companies made of ordinary words** - `Bright Path` and `BrightPath`, as the latter looks like `PaymentService` or `OrderId` in code. They are hidden if they are well known (`PayPal`) or have an ending such as `Ltd`. Well-known ones can stay visible next to another capitalised word, as in `Contact Google`. Also visible is a surname in one word with an ordinary one, such as `SharmaInvoice` and `Sharma_CV`. It is hidden with a first name (`PriyaInvoice`), and in the name of a document (`Sharma_CV.pdf`). A double surname of ordinary words, such as `Cook-Hall`, is also visible on its own, but not in `Emma Cook-Hall` or `Mr Cook-Hall`
+- **Ordinary words after a name, unless they are also a surname** - `Okafor Drive` and `Priya Report` become `<PERSON_0> Drive` and `<PERSON_0> Report`. A name that is an ordinary word itself, such as `Walker` in `Walker Report`, can stay visible
+- **Surnames in a line of code, outside quotes and comments** - `send(Okafor)` and `owner = Okafor;`, as they look like a class or variable. They then stay visible in the whole text. First names are hidden, and so are surnames in quotes and comments, and in sentences such as `Okafor said send(x) fails`
+- **Names in lower case or with digits** - `ask priya sharma` and `PriyaSharma99`. Digits in the name of a document are fine (`Priya_Sharma_2024.pdf`). Titles and ranks in capitals (`SGT Baker`) are not recognised either
+- **Surnames in capitals on their own** - `SMITH called` and `"last_name": "SMITH"`, as they look like an abbreviation. They are hidden after a first name or title (`MARY SMITH`, `Mr SMITH`)
+- **Phone numbers without an area or country code** - `555-0123`
+
+> **Note:** Code and structured data are sent as they are, apart from what has to be hidden in them, such as a name in a comment or a link. The name of a tool that is not on the word list, such as `Appwrite`, can still be taken for a person. To keep it visible, use `LLMShield(allowlist=["Appwrite"])`.
+
+### Names of the Same Person
+
+People are rarely called by the same name throughout a text. Names that belong together share a number, so the LLM knows who is who:
+
+```python
+shield.cloak(
+    "Priya Sharma called. Priya wants a refund, so please email Ms Sharma."
+)
+# "<PERSON_0> called. <PERSON_0_FIRST> wants a refund, so please email Ms <PERSON_0_LAST>."
+```
+
+| Ending | Meaning | Example |
+|--------|---------|---------|
+| `_FIRST`, `_LAST` | First name or surname | Priya, Sharma |
+| `_SHORT` | Shorter name | Acme, for Acme Corp |
+| `_FULL` | Full name, if a shorter one came first | Priya Sharma, after Priya |
+
+A name that fits several people, such as `Priya` after both Priya Sharma and Priya Patel, gets a number of its own.
+
+> **Note:** A placeholder is also restored if the LLM escapes it for HTML or JSON, as in `&lt;PERSON_0&gt;`. If it changes the placeholder in any other way, the placeholder stays visible.
+
+> **Note:** Everything that was cloaked is restored exactly as it was, also if your text holds something like `<PERSON_0>` itself. There is one exception: escaped characters within a value, as in `Jos\u00e9` or a link with `\u0026`, come back as `José` and `&`, which means the same in JSON and code. If you call `cloak()` with an entity map, placeholders that are already in that map are left as they are, so a text can be cloaked twice.
 
 ## Built-in Memory for Multi-Turn Conversations
 
@@ -236,13 +378,13 @@ sequenceDiagram
     participant LLMShield
     participant LLM
 
-    User->>LLMShield: "I'm John Doe from DataCorp"
+    User->>LLMShield: "I'm John Doe from Acme Corp"
     LLMShield->>LLM: "I'm <PERSON_0> from <ORGANISATION_1>"
     LLM->>User: "Hello John Doe! How can I help?"
 
-    User->>LLMShield: "Email john.doe@datacorp.com"
+    User->>LLMShield: "Email john.doe@acme.com"
     LLMShield->>LLM: "Email <EMAIL_2>"
-    LLM->>User: "I'll send it to john.doe@datacorp.com"
+    LLM->>User: "I'll send it to john.doe@acme.com"
 ```
 
 </div>
@@ -281,7 +423,10 @@ openai_beta_shield = llmshield.LLMShield(
 
 # Usage examples
 messages = [
-    {"role": "user", "content": "Draft email to john.doe@company.com about Q4 report"}
+    {
+        "role": "user",
+        "content": "Draft email to john.doe@company.com about Q4 report",
+    }
 ]
 
 response = openai_shield.ask(model=OPENAI_MODEL, messages=messages)
@@ -291,7 +436,9 @@ messages = [
     {"role": "user", "content": "Generate customer report for Alice Smith"}
 ]
 
-for chunk in openai_shield.ask(model=OPENAI_MODEL, messages=messages, stream=True):
+for chunk in openai_shield.ask(
+    model=OPENAI_MODEL, messages=messages, stream=True
+):
     print(chunk, end="", flush=True)
 ```
 
@@ -320,13 +467,14 @@ xai_client = OpenAI(
 )
 
 # Create shield - identical to OpenAI setup
-xai_shield = llmshield.LLMShield(
-    llm_func=xai_client.chat.completions.create
-)
+xai_shield = llmshield.LLMShield(llm_func=xai_client.chat.completions.create)
 
 # Usage with xAI models
 messages = [
-    {"role": "user", "content": "Analyse customer data: John Smith, john@company.com, +1-555-0123"}
+    {
+        "role": "user",
+        "content": "Analyse customer data: John Smith, john@company.com, +1-555-0123",
+    }
 ]
 
 response = xai_shield.ask(model=XAI_MODEL, messages=messages)
@@ -335,7 +483,7 @@ response = xai_shield.ask(model=XAI_MODEL, messages=messages)
 messages = [
     {"role": "user", "content": "I'm Sarah Johnson from TechCorp"},
     {"role": "assistant", "content": "Hello! How can I help you?"},
-    {"role": "user", "content": "Email me the report at sarah.j@techcorp.com"}
+    {"role": "user", "content": "Email me the report at sarah.j@techcorp.com"},
 ]
 
 response = xai_shield.ask(model=XAI_MODEL, messages=messages)
@@ -370,17 +518,20 @@ anthropic_shield = llmshield.LLMShield(
 
 # Usage with Claude models
 messages = [
-    {"role": "user", "content": "Review customer info: Alice Cooper, alice@musiccorp.com"}
+    {
+        "role": "user",
+        "content": "Review customer info: Alice Cooper, alice@musiccorp.com",
+    }
 ]
 
 response = anthropic_shield.ask(model=ANTHROPIC_MODEL, messages=messages)
 
 # Streaming support
-messages = [
-    {"role": "user", "content": "Generate report for client data"}
-]
+messages = [{"role": "user", "content": "Generate report for client data"}]
 
-for chunk in anthropic_shield.ask(model=ANTHROPIC_MODEL, messages=messages, stream=True):
+for chunk in anthropic_shield.ask(
+    model=ANTHROPIC_MODEL, messages=messages, stream=True
+):
     print(chunk, end="", flush=True)
 
 # Tool usage with PII protection
@@ -390,18 +541,14 @@ PHONE_TOOL_SCHEMA = {
     "input_schema": {
         "type": "object",
         "properties": {"phone": {"type": "string"}},
-        "required": ["phone"]
-    }
+        "required": ["phone"],
+    },
 }
 
-messages = [
-    {"role": "user", "content": "Call John Doe at +1-555-0123"}
-]
+messages = [{"role": "user", "content": "Call John Doe at +1-555-0123"}]
 
 response = anthropic_shield.ask(
-    model=ANTHROPIC_MODEL,
-    messages=messages,
-    tools=[PHONE_TOOL_SCHEMA]
+    model=ANTHROPIC_MODEL, messages=messages, tools=[PHONE_TOOL_SCHEMA]
 )
 ```
 
@@ -436,7 +583,10 @@ provider_shield = llmshield.LLMShield(
 
 # Usage with any OpenAI-compatible provider
 messages = [
-    {"role": "user", "content": "Process data: Emma Wilson, emma@startup.io, 192.168.1.100"}
+    {
+        "role": "user",
+        "content": "Process data: Emma Wilson, emma@startup.io, 192.168.1.100",
+    }
 ]
 
 response = provider_shield.ask(model=PROVIDER_MODEL, messages=messages)
@@ -457,99 +607,29 @@ response = provider_shield.ask(model=PROVIDER_MODEL, messages=messages)
 ### Custom Delimiters
 
 ```python
-shield = LLMShield(
-    start_delimiter='[[',
-    end_delimiter=']]'
-)
+shield = LLMShield(start_delimiter="[[", end_delimiter="]]")
 # Entities appear as [[PERSON_0]], [[EMAIL_1]], etc.
 ```
 
+A delimiter needs a symbol next to the label, as in `<<` or `[PII:`, so that a placeholder never runs into the text around it. `START` and `END` are refused, as are double quotes and backslashes, which would break JSON.
+
 ### Conversation Caching
 
-LLMShield implements an **LRU (Least Recently Used) cache** to maintain entity consistency across multi-turn conversations. The cache stores entity mappings for conversation histories, ensuring that all entities (persons, organisations, emails, phones, etc.) mentioned in different messages receive the same placeholders.
+A conversation needs no storage. `ask()` cloaks its messages in reading order, so the same conversation gets the same placeholders on every turn, on any worker, and after a restart.
+
+To avoid scanning earlier messages again on every turn, each `LLMShield` instance remembers the entities it found in recent messages, in an **LRU (Least Recently Used) cache**:
 
 ```python
 shield = LLMShield(
     llm_func=your_llm_function,
-    max_cache_size=10_000  # Default: 10,000
+    max_cache_size=5_000,  # Messages to remember. Default: 1,000
 )
 ```
 
-#### Cache Sizing Guidelines
-
-<table>
-<tr>
-<td width="33%">
-
-**Small Applications**
-
-- < 1,000 concurrent conversations
-- `max_cache_size=1000-5000`
-- ~500KB-1MB memory
-
-</td>
-<td width="33%">
-
-**Medium Applications**
-
-- 1,000-10,000 concurrent conversations
-- `max_cache_size=5000-10000`
-- ~5MB-10MB memory
-
-</td>
-<td width="33%">
-
-**Large Applications**
-
-- > 100,000 concurrent conversations
-- `max_cache_size=50000-100000`
-- ~50MB-100MB memory
-
-</td>
-</tr>
-</table>
-
-**Memory Calculation:** Each conversation stores a dictionary mapping PII entities to their placeholders. With an average of 20 PII entities per conversation, each cache entry uses approximately 1-2KB of memory (entity text + placeholder mappings + metadata).
-
-**Cache Strategy Decision Tree:**
-
-<div align="center">
-
-```mermaid
-flowchart TD
-    A[Cache Configuration] --> B{Concurrent conversations<br/>per worker?}
-
-    B -->|< 10,000| C[Normal Cache<br/>max_cache_size: 10000<br/>Memory: ~10MB]
-    B -->|10,000 - 50,000| D[Large Cache<br/>max_cache_size: 50000<br/>Memory: ~50MB]
-    B -->|> 50,000| E[Enterprise Cache<br/>max_cache_size: 100000<br/>Memory: ~100MB]
-
-    C --> F{Need user-specific<br/>caching?}
-    D --> F
-    E --> F
-
-    F -->|No| G[Single LLMShield instance<br/>with chosen cache size]
-    F -->|Yes| H[Multiple LLMShield instances<br/>partitioned by user type]
-```
-
-</div>
-
-**Per-Shield Caching Strategy:**
-
-Each `LLMShield` instance maintains its own independent cache, providing flexibility for:
-
-- **Demographic Partitioning**: Separate caches for different user types (premium vs. free, geographic regions, etc.)
-- **Use Case Isolation**: Different cache strategies for customer service vs. internal tools vs. public APIs
-- **Memory Allocation**: Distribute memory budgets across multiple shield instances based on priority
-- **Custom Strategies**: Implement specialized caching logic for specific workflows or data sensitivity levels
-
-**Cache Effectiveness Factors:**
-
-- **Short-lived workers**: Cache benefits diminish with frequent recycling - prioritize memory efficiency
-- **Long-lived workers**: Larger caches significantly reduce "cold start" latency for entity detection
-- **Worker density**: Many workers sharing server resources require smaller per-worker caches
-- **Traffic variability**: Spiky loads benefit from larger caches to handle burst scenarios
-
-> **Performance Impact:** Cache hit rates above 80% significantly improve performance for multi-turn conversations by avoiding re-detection of previously seen entities. Size your cache based on expected concurrent "fresh" conversations that your server workers are actively serving, not total daily volume.
+- **Size** - Count the messages in the conversations that a worker serves at the same time. A smaller cache only costs time, never consistency: about 0.1 ms to scan a forgotten chat message again.
+- **Memory** - A message takes about 0.2 KB, plus 0.15 KB for each entity in it. The default size takes about 1 MB when full with 5 entities per message, and 15 MB with 100.
+- **Contents** - The entities themselves are kept in memory, as they are needed to cloak the message again. The rest of the message is not: it is recognised by its hash.
+- **Sharing** - An instance can be shared by any number of threads and asynchronous tasks. Use one entity map per conversation or document: `cloak()` has to read the whole map if another thread or instance used it last, so one that keeps growing for all users gets slower.
 
 ### Selective PII Detection
 
@@ -560,17 +640,19 @@ Each `LLMShield` instance maintains its own independent cache, providing flexibi
 ```python
 from llmshield import LLMShield
 
-# Opt-In: Enable ALL detection (including technical CONCEPTS like API/SQL)
+# Opt-In: Enable ALL detection (including CONCEPTS like GDPR/KYC)
 shield = LLMShield.enable_all()
 
 # Disable location-based entities (PLACE, IP_ADDRESS, URL)
 shield = LLMShield.disable_locations()
 
 # Baseline Chaining (Start with everything, then subtract)
-shield = LLMShield.enable_all() \
-            .without_locations() \
-            .without_persons() \
-            .without_concepts()
+shield = (
+    LLMShield.enable_all()
+    .without_locations()
+    .without_persons()
+    .without_concepts()
+)
 
 # Disable contact information (EMAIL, PHONE)
 shield = LLMShield.disable_contacts()
@@ -589,17 +671,17 @@ from llmshield.entity_detector import EntityConfig, EntityType
 
 # Create custom configuration
 config = EntityConfig().with_disabled(
-    EntityType.EMAIL,      # Disable email detection
-    EntityType.PHONE,      # Disable phone detection
-    EntityType.URL         # Disable URL detection
+    EntityType.EMAIL,  # Disable email detection
+    EntityType.PHONE,  # Disable phone detection
+    EntityType.URL,  # Disable URL detection
 )
 
 shield = LLMShield(entity_config=config)
 
 # Or enable only specific types
 config = EntityConfig().with_enabled(
-    EntityType.PERSON,     # Only detect persons
-    EntityType.CREDIT_CARD # Only detect credit cards
+    EntityType.PERSON,  # Only detect persons
+    EntityType.CREDIT_CARD,  # Only detect credit cards
 )
 
 shield = LLMShield(entity_config=config)
@@ -611,15 +693,15 @@ shield = LLMShield(entity_config=config)
 <summary><strong>All configurable entity types</strong></summary>
 
 ```python
-EntityType.PERSON          # Names (John Doe, Dr. Smith)
-EntityType.ORGANISATION    # Companies (Microsoft Corp)
-EntityType.PLACE           # Locations (London, Main Street)
-EntityType.EMAIL           # Email addresses
-EntityType.PHONE           # Phone numbers
-EntityType.URL             # Web addresses
-EntityType.CREDIT_CARD     # Credit card numbers
-EntityType.IP_ADDRESS      # IP addresses
-EntityType.CONCEPT         # Technical acronyms (API, SQL) - [OPT-IN ONLY]
+EntityType.PERSON  # Names (John Doe, Dr. Smith)
+EntityType.ORGANISATION  # Companies (Microsoft Corp)
+EntityType.PLACE  # Locations (London, Main Street)
+EntityType.EMAIL  # Email addresses
+EntityType.PHONE  # Phone numbers
+EntityType.URL  # Web addresses
+EntityType.CREDIT_CARD  # Credit card numbers
+EntityType.IP_ADDRESS  # IP addresses
+EntityType.CONCEPT  # Acronyms (GDPR, KYC) - [OPT-IN ONLY]
 ```
 
 > **Note on CONCEPT Detection**: In v2.0+, `EntityType.CONCEPT` is **disabled by default** to prevent false positives with technical documentation. Use `.enable_all()` or `.with_enabled(EntityType.CONCEPT)` to activate it.
@@ -641,48 +723,25 @@ shield = LLMShield.disable_locations(llm_func=client.chat.completions.create)
 
 # This will protect names and emails but allow URLs through
 messages = [
-    {"role": "user", "content": "Contact John Doe at john@company.com or visit https://company.com"}
+    {
+        "role": "user",
+        "content": "Contact John Doe at john@company.com or visit https://company.com",
+    }
 ]
 response = shield.ask(model="gpt-4", messages=messages)
 # Cloaked: "Contact <PERSON_0> at <EMAIL_1> or visit https://company.com"
 ```
 
-#### Performance Benefits
-
-Selective detection can improve performance by:
-
-- **Reducing detection overhead** for unused entity types
-- **Minimizing placeholder generation** and entity mapping
-- **Faster text processing** with fewer regex operations
-
-<table>
-<tr>
-<td width="50%">
-
-**Recommended Configurations:**
+#### Recommended Configurations
 
 - **Customer service**: Disable `PLACE` and `URL` if not handling location data
 - **Financial applications**: Use `only_financial()` for credit card protection only
 - **Internal tools**: Disable `PERSON` detection if processing system logs
 - **Public APIs**: Enable all types for maximum protection
 
-</td>
-<td width="50%">
-
-**Performance Impact:**
-
-- **Memory usage**: 20-40% reduction
-- **Processing speed**: 15-30% improvement
-- **Cache efficiency**: Higher hit rates
-- **Latency**: Lower response times
-
-</td>
-</tr>
-</table>
-
 ## Language Support
 
-LLMShield currently supports English only with about ~95% accuracy.
+LLMShield currently supports English only. See [What Is Not Detected](#what-is-not-detected) for its limits.
 We plan to add support for other languages in the future.
 
 ## Development
@@ -724,7 +783,7 @@ make build
 
 ### Publishing to PyPI (maintainers only)
 
-1. **Update version** in `pyproject.toml`
+1. **Update version** in `pyproject.toml` and `llmshield/__init__.py` (a test checks that they match)
 2. **Run quality checks**:
 
    ```bash
@@ -746,7 +805,7 @@ make build
 |-----------------|----------------|
 | **Validation** | Validate cloaked outputs before LLM transmission |
 | **Storage** | Securely store entity mappings for persistent sessions |
-| **Delimiters** | Choose delimiters that don't conflict with your data format |
+| **Delimiters** | Choose delimiters that don't conflict with your data format. |
 | **Input Validation** | Implement comprehensive input validation |
 | **Auditing** | Regularly audit entity detection accuracy |
 
@@ -757,6 +816,8 @@ We welcome contributions! Please see [CONTRIBUTING.md](CONTRIBUTING.md) for deve
 ## License
 
 This project is licensed under the **GNU Affero General Public License v3.0** - see [LICENSE.txt](LICENSE.txt) for details.
+
+The list of English words in `llmshield/matchers/dicts/corpus/scowl.txt` is made from the English Speller Database (SCOWL), Copyright 2000-2026 by Kevin Atkinson. Its licence is at the top of the file.
 
 ## Support
 

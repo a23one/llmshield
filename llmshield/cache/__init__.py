@@ -2,12 +2,12 @@
 
 Description:
     This subpackage provides efficient caching mechanisms for entity
-    dictionaries used in detection. It implements a singleton pattern to
+    dictionaries used in detection. They are loaded once and shared, to
     ensure resource efficiency and consistent performance across multiple
     LLMShield instances.
 
 Classes:
-    EntityDictionaryCache: Singleton cache for entity dictionaries
+    EntityDictionaryCache: Entity dictionaries, each loaded when first used
 
 Author:
     LLMShield by brainpolo, 2025-2026

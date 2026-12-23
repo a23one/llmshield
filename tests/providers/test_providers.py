@@ -60,13 +60,13 @@ except ImportError:
 # Local Imports
 from llmshield import LLMShield
 from llmshield.detection_utils import (
-    extract_response_content,
     is_anthropic_message_like,
     is_chatcompletion_like,
     is_cohere_response_like,
     is_google_response_like,
     is_xai_response_like,
 )
+from tests.helpers import get_response_text
 
 # ── Build available providers: (name, shield, model) ──
 
@@ -415,7 +415,7 @@ class TestProviderIntegration(TestCase):
             max_tokens=50,
             temperature=0,
         )
-        content = extract_response_content(response)
+        content = get_response_text(response)
         self.assertIsNotNone(content)
         self.assertTrue(len(str(content)) > 0)
 
@@ -443,7 +443,7 @@ class TestProviderIntegration(TestCase):
             max_tokens=50,
             temperature=0,
         )
-        content = str(extract_response_content(response))
+        content = str(get_response_text(response))
         self.assertTrue(
             "John" in content or "<PERSON_" not in content,
             f"Raw placeholder leaked: {content}",
@@ -515,7 +515,7 @@ class TestProviderIntegration(TestCase):
             max_tokens=50,
             temperature=0,
         )
-        content = str(extract_response_content(response)).lower()
+        content = str(get_response_text(response)).lower()
         self.assertIn("banana", content)
 
     @parameterized.expand(PROVIDERS, skip_on_empty=True)
@@ -541,7 +541,7 @@ class TestProviderIntegration(TestCase):
             max_tokens=50,
             temperature=0,
         )
-        content = str(extract_response_content(response)).lower()
+        content = str(get_response_text(response)).lower()
         pirate_indicators = [
             "arrr",
             "ahoy",
@@ -587,7 +587,7 @@ class TestProviderIntegration(TestCase):
             max_tokens=50,
             temperature=0,
         )
-        content = str(extract_response_content(response))
+        content = str(get_response_text(response))
         self.assertIn("Alice", content)
         self.assertNotIn("<PERSON_", content)
 
@@ -619,7 +619,7 @@ class TestProviderIntegration(TestCase):
                 str(tool_calls[0]["arguments"]).lower(),
             )
         else:
-            content = str(extract_response_content(response))
+            content = str(get_response_text(response))
             self.assertTrue(len(content) > 0)
 
     @parameterized.expand(PROVIDERS, skip_on_empty=True)
@@ -655,7 +655,7 @@ class TestProviderIntegration(TestCase):
                 "john.doe@example.com",
             )
         else:
-            content = str(extract_response_content(response))
+            content = str(get_response_text(response))
             self.assertTrue(len(content) > 0)
 
     @parameterized.expand(PROVIDERS, skip_on_empty=True)
@@ -682,7 +682,7 @@ class TestProviderIntegration(TestCase):
 
         if not tool_calls:
             # Model answered directly
-            content = str(extract_response_content(response))
+            content = str(get_response_text(response))
             self.assertIn("42", content)
             return
 
@@ -702,7 +702,7 @@ class TestProviderIntegration(TestCase):
             max_tokens=200,
             temperature=0,
         )
-        final_content = str(extract_response_content(final))
+        final_content = str(get_response_text(final))
         self.assertIn("42", final_content)
 
 
@@ -750,7 +750,7 @@ class TestOpenAI(TestCase):
         assert hasattr(response, "choices")
         parsed = response.choices[0].message.parsed
         assert isinstance(parsed, TestModel)
-        assert parsed.name == "John"
+        assert parsed.name == "John Doe"
         expected_age = 30
         assert parsed.age == expected_age
 

@@ -5,8 +5,12 @@ Author:
 """
 
 import unittest
+from unittest.mock import Mock
+
+from parameterized import parameterized
 
 from llmshield import LLMShield
+from llmshield.exceptions import ValidationError
 
 
 class TestAllowlist(unittest.TestCase):
@@ -166,6 +170,70 @@ class TestAllowlist(unittest.TestCase):
         for msg in captured[0]:
             if msg["content"]:
                 self.assertIn("John", msg["content"])
+
+    @parameterized.expand(
+        [
+            ("all_of_it", "Priya Sharma met Raj Patel.",
+             "Priya Sharma met <PERSON_0>."),
+            ("another_case", "PRIYA SHARMA met Raj Patel.",
+             "PRIYA SHARMA met <PERSON_0>."),
+            ("after_a_title", "Dr. Priya Sharma left.",
+             "Dr. Priya Sharma left."),
+            ("possessive", "Priya Sharma's car", "Priya Sharma's car"),
+            ("only_a_part_of_it", "Priya left. Mr Sharma left.",
+             "<PERSON_0> left. Mr <PERSON_1> left."),
+            ("within_a_longer_name", "Priya Sharma Ltd paid.",
+             "<ORGANISATION_0> paid."),
+            ("overlap", "Priya Sharma-Patel left.", "<PERSON_0> left."),
+            ("start_of_a_word", "Priya Sharmaji left.", "<PERSON_0> left."),
+            ("end_in_an_email", "Ask priya sharma@x.com",
+             "Ask priya <EMAIL_0>"),
+            ("start_in_an_email", "Ask raj@priya.com sharma",
+             "Ask <EMAIL_0> sharma"),
+            ("one_after_another",
+             "Raj Patel, Priya Sharma, New York, Raj Patel",
+             "<PERSON_0>, Priya Sharma, New York, <PERSON_0>"),
+            ("in_json", r'{"a": "Priya Sharma\n", "b": "Raj Patel"}',
+             r'{"a": "Priya Sharma\n", "b": "<PERSON_0>"}'),
+            ("place", "From New York to London", "From New York to <PLACE_0>"),
+            ("unknown_words", "Try Zorbian Quill today",
+             "Try Zorbian Quill today"),
+        ]
+    )  # fmt: skip
+    def test_a_term_stays_whole(self, _name, text, expected):
+        """Test no part of an allowlisted term is hidden, but others are."""
+        allowlist = ["Priya Sharma", "new york", "Zorbian Quill"]
+        shield = LLMShield(allowlist=allowlist)
+        cloaked, entity_map = shield.cloak(text)
+        self.assertEqual(cloaked, expected)
+        self.assertEqual(shield.uncloak(cloaked, entity_map), text)
+
+    def test_a_term_that_was_hidden_before(self):
+        """Test a term stays whole with the entity map of earlier calls."""
+        shield = LLMShield()
+        _, entity_map = shield.cloak("Priya Sharma and Mr Sharma")
+        for known in (entity_map, entity_map.copy()):
+            cloaked, _ = shield.cloak(
+                "Priya Sharma and Mr Sharma", known, ["Priya Sharma"]
+            )
+            self.assertEqual(cloaked, "Priya Sharma and Mr <PERSON_0_LAST>")
+
+    @parameterized.expand([("text", "Priya"), ("number", [5])])
+    def test_invalid_allowlist(self, _name, allowlist):
+        """Test a text is refused, as every letter would be a term.
+
+        It is refused before the LLM is called.
+        """
+        llm = Mock()
+        shield = LLMShield(llm_func=llm)
+        for function in (
+            lambda: LLMShield(allowlist=allowlist),
+            lambda: shield.cloak("Hi", allowlist=allowlist),
+            lambda: shield.ask(prompt="Hi", allowlist=allowlist),
+        ):
+            with self.assertRaisesRegex(ValidationError, "Allowlist"):
+                function()
+        llm.assert_not_called()
 
 
 if __name__ == "__main__":

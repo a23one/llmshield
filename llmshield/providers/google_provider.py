@@ -16,188 +16,87 @@ Author:
 """
 
 # Standard Library Imports
-import json
-from collections.abc import Callable, Generator
+from collections.abc import Callable
 from typing import Any
 
-# Optional Third-party Import (google-genai)
-try:
-    from google.genai import types as _google_types
-
-    _HAS_GOOGLE_GENAI = True
-except ImportError:  # pragma: no cover
-    _google_types = None
-    _HAS_GOOGLE_GENAI = False
-
 # Local Imports
-from .base import BaseLLMProvider
+from .base import BaseLLMProvider, content_parts, parse_arguments
+
+
+def _function_response(name: str, response: dict) -> dict:
+    """Create a part that holds a tool call or its result."""
+    return {"function_response": {"name": name, "response": response}}
 
 
 class GoogleProvider(BaseLLMProvider):
     """Provider for Google GenAI SDK (google-genai).
 
-    Handles the Content/Part message format:
-    types.Content(role, parts=[types.Part.from_text(text)])
+    Handles the Content/Part message format, using the dicts that the SDK
+    accepts in place of its own types:
+    {"role": ..., "parts": [{"text": ...}]}
 
-    System messages go into GenerateContentConfig as
+    System messages go into the config as
     system_instruction. Role 'assistant' maps to 'model'.
 
     The llm_func should be client.models.generate_content.
     """
 
-    def execute_single_message(
-        self,
-        cloaked_text: str,
-        input_param: str,
-        stream: bool,
-        **kwargs,
-    ) -> tuple[Any, bool]:
-        """Execute single-message Google call."""
-        messages = [{"role": "user", "content": cloaked_text}]
-        return self._execute(messages, stream, **kwargs)
+    calls_functions = True
 
-    def execute_multi_message(
+    def unpack_params(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Unpack the config, whose system_instruction must be cloaked.
+
+        Every parameter other than the model becomes a part of the config
+        again when the call is made. Parameters given directly take
+        precedence over those in the config.
+        """
+        config = dict(params.pop("config", None) or {})
+        given = {
+            name: value for name, value in config.items() if value is not None
+        }
+        given |= params
+        # The SDK also accepts the spelling of Google's REST API
+        if "systemInstruction" in given:
+            given["system_instruction"] = given.pop("systemInstruction")
+        return given
+
+    def prepare_multi_message_params(
         self,
         cloaked_messages: list[dict],
         stream: bool,
         **kwargs,
-    ) -> tuple[Any, bool]:
-        """Execute multi-message Google call."""
-        return self._execute(cloaked_messages, stream, **kwargs)
+    ) -> tuple[dict[str, Any], bool]:
+        """Prepare parameters for Google calls.
 
-    def execute_raw(self, **kwargs) -> Any:
-        """Execute Google call without cloaking."""
-        stream = kwargs.pop("stream", False)
-        prompt = kwargs.pop("prompt", None)
-        message = kwargs.pop("message", None)
-        messages = kwargs.pop("messages", None)
-
-        if messages is None:
-            text = prompt or message or ""
-            messages = [{"role": "user", "content": str(text)}]
-
-        response, _ = self._execute(messages, stream, **kwargs)
-        return response
-
-    def _execute(
-        self,
-        messages: list[dict],
-        stream: bool,
-        **kwargs,
-    ) -> tuple[Any, bool]:
-        """Build Google request and execute.
-
-        Converts messages to Content/Part format, builds
-        GenerateContentConfig from kwargs, and calls
-        llm_func (client.models.generate_content).
-
-        Args:
-            messages: List of message dicts with role/content
-            stream: Whether to stream the response
-            **kwargs: Params for generate_content (model,
-                temperature, max_output_tokens, etc.)
-
-        Returns:
-            Tuple of (response, actual_stream_flag)
-
+        Converts messages to the Content/Part format, and puts all
+        parameters except the model in the config.
         """
-        # Clean kwargs not for generate_content
-        kwargs.pop("messages", None)
-        kwargs.pop("prompt", None)
-        kwargs.pop("message", None)
-        kwargs.pop("stream", None)
+        contents, system_text = self._convert_messages(cloaked_messages)
+        params: dict[str, Any] = {"contents": contents}
+        if "model" in kwargs:
+            params["model"] = kwargs.pop("model")
 
-        # Extract model (direct param to generate_content)
-        model = kwargs.pop("model", None)
+        config = self._build_config(system_text, kwargs)
+        if config:
+            params["config"] = config
+        return params, stream
 
-        # Convert messages to Google Content format
-        contents, system_text = self._convert_messages(messages)
-
-        # Convert OpenAI-style tools to Google format
-        if "tools" in kwargs:
-            kwargs["tools"] = self._convert_tools(kwargs["tools"])
-
-        # Build or use provided config
-        config = kwargs.pop("config", None)
-        if config is None:
-            config = self._build_config(system_text, kwargs)
-
-        # Build call arguments
-        call_kwargs: dict[str, Any] = {
-            "contents": contents,
-        }
-        if config is not None:
-            call_kwargs["config"] = config
-        if model is not None:
-            call_kwargs["model"] = model
-
-        # Execute
-        if stream:
-            stream_func = self._get_stream_func()
-            if stream_func is not None:
-                return (
-                    self._stream(stream_func, call_kwargs),
-                    True,
-                )
-
-        return self.llm_func(**call_kwargs), False
-
-    @staticmethod
-    def _convert_tool_calls(
-        msg: dict,
-        content: str,
-        tool_call_names: dict[str, str],
-    ) -> _google_types.Content:
-        """Convert assistant tool call message to Google Content."""
-        parts = []
-        if content:
-            parts.append(_google_types.Part.from_text(text=content))
-        for tc in msg["tool_calls"]:
-            func = tc.get("function", {})
-            tc_id = tc.get("id", "")
-            name = func.get("name", "")
-            tool_call_names[tc_id] = name
-            args = func.get("arguments", "{}")
-            if isinstance(args, str):
-                try:
-                    args = json.loads(args)
-                except ValueError:
-                    args = {}
-            parts.append(
-                _google_types.Part.from_function_response(
-                    name=name,
-                    response={"call": args},
-                )
-            )
-        return _google_types.Content(role="model", parts=parts)
-
-    @staticmethod
-    def _convert_tool_result(
-        msg: dict,
-        content: str,
-        tool_call_names: dict[str, str],
-    ) -> _google_types.Content:
-        """Convert tool result message to Google Content."""
-        tc_id = msg.get("tool_call_id", "")
-        name = msg.get("name") or tool_call_names.get(tc_id, "tool")
-        return _google_types.Content(
-            role="user",
-            parts=[
-                _google_types.Part.from_function_response(
-                    name=name,
-                    response={"result": content},
-                )
-            ],
-        )
+    def call(self, params: dict[str, Any], stream: bool) -> tuple[Any, bool]:
+        """Call Google, which streams through a separate function."""
+        models = getattr(self.llm_func, "__self__", None)
+        stream_func = getattr(models, "generate_content_stream", None)
+        if stream and stream_func is not None:
+            return stream_func(**params), True
+        return self.llm_func(**params), False
 
     @staticmethod
     def _convert_messages(
         messages: list[dict],
-    ) -> tuple[list, str | None]:
-        """Convert message dicts to Google Content objects.
+    ) -> tuple[list[dict], str | None]:
+        """Convert message dicts to Google's format.
 
         Extracts system messages as system_instruction and
-        converts user/assistant messages to Content objects.
+        converts user/assistant messages to contents.
         Handles OpenAI-style tool call and tool result
         messages by converting to Google's format.
 
@@ -214,81 +113,80 @@ class GoogleProvider(BaseLLMProvider):
 
         for msg in messages:
             role = msg.get("role", "user")
-            content = msg.get("content") or ""
-
-            if isinstance(content, list):
-                content = str(content)
+            parts = content_parts(msg.get("content"))
 
             if role == "system":
-                if content:
-                    system_parts.append(content)
-                continue
-
-            if role == "assistant" and msg.get("tool_calls"):
-                contents.append(
-                    GoogleProvider._convert_tool_calls(
-                        msg, content, tool_call_names
-                    )
-                )
+                system_parts += filter(None, parts)
                 continue
 
             if role == "tool":
+                name = msg.get("name") or tool_call_names.get(
+                    msg.get("tool_call_id", ""), "tool"
+                )
+                result = {"result": "\n".join(parts)}
                 contents.append(
-                    GoogleProvider._convert_tool_result(
-                        msg, content, tool_call_names
-                    )
+                    {
+                        "role": "user",
+                        "parts": [_function_response(name, result)],
+                    }
                 )
                 continue
 
-            google_role = "model" if role == "assistant" else role
+            tool_calls = role == "assistant" and msg.get("tool_calls") or []
+            google_parts = [
+                {"text": part} if isinstance(part, str) else part
+                for part in parts
+                if part or not tool_calls
+            ]
+            for tool_call in tool_calls:
+                func = tool_call.get("function", {})
+                name = func.get("name", "")
+                tool_call_names[tool_call.get("id", "")] = name
+                args = parse_arguments(func.get("arguments"))
+                google_parts.append(_function_response(name, {"call": args}))
             contents.append(
-                _google_types.Content(
-                    role=google_role,
-                    parts=[_google_types.Part.from_text(text=content)],
-                )
+                {
+                    "role": "model" if role == "assistant" else role,
+                    "parts": google_parts,
+                }
             )
 
-        system_text = "\n".join(system_parts) if system_parts else None
-        return contents, system_text
+        return contents, "\n".join(system_parts) or None
 
-    @staticmethod
+    @classmethod
     def _build_config(
-        system_text: str | None,
-        kwargs: dict,
-    ) -> Any | None:
-        """Build GenerateContentConfig from kwargs.
-
-        Extracts config-relevant params from kwargs and
-        builds a GenerateContentConfig. All remaining kwargs
-        after model/messages/stream/config are popped are
-        treated as config params.
+        cls, system_text: str | None, kwargs: dict
+    ) -> dict[str, Any]:
+        """Build the config from the parameters other than the model.
 
         Args:
             system_text: System instruction from messages
-            kwargs: Remaining kwargs to extract config from
+            kwargs: Config parameters, in Google's or in OpenAI's format
 
         Returns:
-            GenerateContentConfig or None
+            Config, which is empty if there are no parameters
 
         """
-        config_kwargs: dict[str, Any] = {}
+        config = dict(kwargs)
 
         if system_text:
-            config_kwargs["system_instruction"] = system_text
+            given = config.get("system_instruction") or []
+            if isinstance(given, dict):
+                given = given.get("parts") or []
+            config["system_instruction"] = (
+                [*(given if isinstance(given, list) else [given]), system_text]
+                if given
+                else system_text
+            )
 
         # Translate max_tokens -> max_output_tokens
-        max_tokens = kwargs.pop("max_tokens", None)
+        max_tokens = config.pop("max_tokens", None)
         if max_tokens is not None:
-            kwargs.setdefault("max_output_tokens", max_tokens)
+            config.setdefault("max_output_tokens", max_tokens)
 
-        # All remaining kwargs are config params
-        config_kwargs.update(kwargs)
-        kwargs.clear()
-
-        if not config_kwargs:
-            return None
-
-        return _google_types.GenerateContentConfig(**config_kwargs)
+        if "tools" in config:
+            config["tools"] = cls._convert_tools(config["tools"])
+        return config
 
     @staticmethod
     def _convert_tools(tools: list) -> list:
@@ -321,37 +219,8 @@ class GoogleProvider(BaseLLMProvider):
             passthrough.append({"function_declarations": declarations})
         return passthrough
 
-    def _get_stream_func(self) -> Callable | None:
-        """Get the streaming variant of generate_content.
-
-        Accesses generate_content_stream on the same
-        models object via the bound method's __self__.
-
-        Returns:
-            Stream function or None if unavailable
-
-        """
-        models_obj = getattr(self.llm_func, "__self__", None)
-        return getattr(
-            models_obj,
-            "generate_content_stream",
-            None,
-        )
-
-    @staticmethod
-    def _stream(
-        stream_func: Callable,
-        call_kwargs: dict,
-    ) -> Generator[str, None, None]:
-        """Wrap Google streaming to yield string chunks."""
-        for chunk in stream_func(**call_kwargs):
-            if chunk.text:
-                yield chunk.text
-
     @classmethod
     def can_handle(cls, llm_func: Callable) -> bool:
         """Check if this is a Google GenAI function."""
-        if not _HAS_GOOGLE_GENAI:
-            return False
-        func_module = getattr(llm_func, "__module__", "")
+        func_module = getattr(llm_func, "__module__", None) or ""
         return "google.genai" in func_module

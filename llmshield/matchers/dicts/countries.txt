@@ -3,7 +3,7 @@ Albania
 Algeria
 Andorra
 Angola
-Antigua & Deps
+Antigua
 Argentina
 Armenia
 Australia
@@ -13,40 +13,46 @@ Bahamas
 Bahrain
 Bangladesh
 Barbados
+Barbuda
 Belarus
 Belgium
 Belize
 Benin
 Bhutan
 Bolivia
-Bosnia Herzegovina
+Bosnia
 Botswana
 Brazil
+Britain
 Brunei
 Bulgaria
 Burkina
+Burkina Faso
+Burma
 Burundi
 Cambodia
 Cameroon
 Canada
 Cape Verde
-Central African Rep
+Central African Republic
 Chad
 Chile
 China
 Colombia
 Comoros
 Congo
-Congo {Democratic Rep}
 Costa Rica
+Crimea
 Croatia
 Cuba
 Cyprus
 Czech Republic
+Czechia
 Denmark
 Djibouti
 Dominica
 Dominican Republic
+DR Congo
 East Timor
 Ecuador
 Egypt
@@ -54,6 +60,7 @@ El Salvador
 Equatorial Guinea
 Eritrea
 Estonia
+Eswatini
 Ethiopia
 Fiji
 Finland
@@ -63,13 +70,16 @@ Gambia
 Georgia
 Germany
 Ghana
+Great Britain
 Greece
 Grenada
+Grenadines
 Guatemala
 Guinea
 Guinea-Bissau
 Guyana
 Haiti
+Herzegovina
 Honduras
 Hungary
 Iceland
@@ -77,18 +87,18 @@ India
 Indonesia
 Iran
 Iraq
-Ireland {Republic}
+Ireland
 Israel
 Italy
 Ivory Coast
 Jamaica
 Japan
 Jordan
+Kashmir
 Kazakhstan
 Kenya
 Kiribati
-Korea North
-Korea South
+Korea
 Kosovo
 Kuwait
 Kyrgyzstan
@@ -119,19 +129,24 @@ Mongolia
 Montenegro
 Morocco
 Mozambique
-Myanmar, {Burma}
+Myanmar
 Namibia
 Nauru
 Nepal
 Netherlands
+Nevis
 New Zealand
 Nicaragua
 Niger
 Nigeria
+North Korea
+North Macedonia
+Northern Ireland
 Norway
 Oman
 Pakistan
 Palau
+Palestine
 Panama
 Papua New Guinea
 Paraguay
@@ -139,16 +154,18 @@ Peru
 Philippines
 Poland
 Portugal
+Principe
 Qatar
 Romania
+Russia
 Russian Federation
 Rwanda
-St Kitts & Nevis
-St Lucia
-Saint Vincent & the Grenadines
+Saint Kitts
+Saint Lucia
+Saint Vincent
 Samoa
 San Marino
-Sao Tome & Principe
+Sao Tome
 Saudi Arabia
 Senegal
 Serbia
@@ -160,9 +177,13 @@ Slovenia
 Solomon Islands
 Somalia
 South Africa
+South Korea
 South Sudan
 Spain
 Sri Lanka
+St Kitts
+St Lucia
+St Vincent
 Sudan
 Suriname
 Swaziland
@@ -173,13 +194,16 @@ Taiwan
 Tajikistan
 Tanzania
 Thailand
+Tobago
 Togo
 Tonga
-Trinidad & Tobago
+Trinidad
 Tunisia
 Turkey
 Turkmenistan
 Tuvalu
+UK
+USA
 Uganda
 Ukraine
 United Arab Emirates
@@ -191,6 +215,7 @@ Vanuatu
 Vatican City
 Venezuela
 Vietnam
+West Bank
 Yemen
 Zambia
 Zimbabwe

@@ -14,7 +14,7 @@ Author:
 
 # Standard library imports
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
 # Local Imports
 from llmshield.providers.openai_provider import OpenAIProvider
@@ -115,10 +115,7 @@ class TestOpenAIProvider(unittest.TestCase):
         self.assertTrue(prepared_params["stream"])
         self.assertTrue(actual_stream)
 
-    @patch("builtins.print")
-    def test_prepare_single_message_params_beta_api_with_stream_warning(
-        self, mock_print
-    ):
+    def test_prepare_single_message_params_beta_api_with_stream_warning(self):
         """Test preparing single message parameters for beta API.
 
         Validates stream warning behavior when using beta API.
@@ -134,16 +131,12 @@ class TestOpenAIProvider(unittest.TestCase):
             "response_format": {"type": "json_object"},
         }
 
-        prepared_params, actual_stream = (
-            provider.prepare_single_message_params(
-                cloaked_text, input_param, stream, **kwargs
+        with self.assertWarnsRegex(UserWarning, "does not support streaming"):
+            prepared_params, actual_stream = (
+                provider.prepare_single_message_params(
+                    cloaked_text, input_param, stream, **kwargs
+                )
             )
-        )
-
-        # Check warning was printed
-        mock_print.assert_called_once()
-        self.assertIn("Warning: Beta API detected", mock_print.call_args[0][0])
-        self.assertIn("streaming not supported", mock_print.call_args[0][0])
 
         # Check that original parameter is removed
         self.assertNotIn("message", prepared_params)
@@ -212,10 +205,7 @@ class TestOpenAIProvider(unittest.TestCase):
         self.assertTrue(prepared_params["stream"])
         self.assertTrue(actual_stream)
 
-    @patch("builtins.print")
-    def test_prepare_multi_message_params_beta_api_with_stream_warning(
-        self, mock_print
-    ):
+    def test_prepare_multi_message_params_beta_api_with_stream_warning(self):
         """Test preparing multi-message parameters for beta API.
 
         Validates stream warning behavior for multi-message conversations.
@@ -226,13 +216,12 @@ class TestOpenAIProvider(unittest.TestCase):
         stream = True
         kwargs = {"model": "gpt-4", "response_format": {"type": "json_object"}}
 
-        prepared_params, actual_stream = provider.prepare_multi_message_params(
-            cloaked_messages, stream, **kwargs
-        )
-
-        # Check warning was printed
-        mock_print.assert_called_once()
-        self.assertIn("Warning: Beta API detected", mock_print.call_args[0][0])
+        with self.assertWarnsRegex(UserWarning, "does not support streaming"):
+            prepared_params, actual_stream = (
+                provider.prepare_multi_message_params(
+                    cloaked_messages, stream, **kwargs
+                )
+            )
 
         # Check messages are preserved
         self.assertEqual(prepared_params["messages"], cloaked_messages)
@@ -310,6 +299,18 @@ class TestOpenAIProvider(unittest.TestCase):
         func.__name__ = "create"
         delattr(func, "__qualname__")
         self.assertTrue(OpenAIProvider.can_handle(func))
+
+    def test_function_without_a_stream_parameter(self):
+        """Test a function of the user's own is not given an extra one."""
+
+        def create_completion(messages):
+            """Return the number of messages."""
+            return len(messages)
+
+        provider = OpenAIProvider(create_completion)
+        self.assertEqual(
+            provider.execute_multi_message(["Hi"], False), (1, False)
+        )
 
     def test_prepare_params_with_tool_calls(self):
         """Test parameter preparation preserves tool call message structure."""

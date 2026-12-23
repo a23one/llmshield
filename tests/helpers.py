@@ -8,7 +8,11 @@ Author:
     LLMShield by brainpolo, 2025-2026
 """
 
+# Standard Library Imports
 from unittest.mock import Mock
+
+# Local Imports
+from llmshield.cloak_prompt import PromptCloaker
 
 
 def make_capture_llm():
@@ -26,6 +30,18 @@ def make_capture_llm():
         return "OK"
 
     return capture, captured
+
+
+def get_response_text(response):
+    """Return the text of a response of any SDK, or "" if it has none."""
+    if hasattr(response, "choices"):  # OpenAI
+        return response.choices[0].message.content or ""
+    if hasattr(response, "candidates"):  # Google
+        return response.text or ""
+    content = getattr(response, "message", response).content
+    if isinstance(content, list):  # Anthropic and Cohere
+        return "".join(part.text for part in content if part.type == "text")
+    return content or ""
 
 
 def make_mock_func(
@@ -83,3 +99,17 @@ def make_anthropic_msg(
     for key, value in extra.items():
         setattr(msg, key, value)
     return msg
+
+
+def cloak_with(  # noqa: PLR0913, PLR0917
+    prompt, entities, start="<", end=">", entity_map=None, allowlist=()
+):
+    """Cloak a prompt as if exactly these entities were detected."""
+    cloaker = PromptCloaker(
+        start,
+        end,
+        entity_map=entity_map or {},
+        allowlist=allowlist,
+        detect_entities=lambda _: entities,
+    )
+    return cloaker.cloak(prompt), cloaker.entity_map

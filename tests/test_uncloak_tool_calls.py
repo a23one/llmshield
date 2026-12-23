@@ -6,9 +6,10 @@ Author:
 
 import json
 import unittest
+from types import SimpleNamespace
 from unittest.mock import Mock
 
-from llmshield.uncloak_response import _uncloak_chatcompletion
+from llmshield.uncloak_response import _uncloak_response
 
 
 class TestUncloakToolCalls(unittest.TestCase):
@@ -46,7 +47,7 @@ class TestUncloakToolCalls(unittest.TestCase):
         }
 
         # Uncloak the response
-        uncloaked = _uncloak_chatcompletion(mock_response, entity_map)
+        uncloaked = _uncloak_response(mock_response, entity_map)
 
         # Verify tool calls were uncloaked
         args = json.loads(
@@ -57,6 +58,26 @@ class TestUncloakToolCalls(unittest.TestCase):
         self.assertEqual(
             args["body"], "Please meet Sarah Johnson at Conference Room A"
         )
+
+    def test_arguments_stay_valid_json(self):
+        """Test values with quotes and line breaks are escaped."""
+        for name in ('Dwayne "Rock" Johnson', "C:\\Users\\Zoë", "a\nb"):
+            for ensure_ascii in (True, False):
+                arguments = json.dumps(
+                    {"to": "<P>", "<P>": 1}, ensure_ascii=ensure_ascii
+                )
+                function = SimpleNamespace(arguments=arguments)
+                restored = _uncloak_response(function, {"<P>": name})
+                with self.subTest(name):
+                    self.assertEqual(
+                        json.loads(restored.arguments), {"to": name, name: 1}
+                    )
+
+    def test_arguments_with_escaped_placeholders(self):
+        """Test placeholders that a provider escapes, as Cohere does."""
+        function = SimpleNamespace(arguments='{"to": "\\u003cP\\u003e"}')
+        restored = _uncloak_response(function, {"<P>": 'Zoë "Z"'})
+        self.assertEqual(json.loads(restored.arguments), {"to": 'Zoë "Z"'})
 
     def test_uncloak_multiple_tool_calls(self):
         """Test uncloaking multiple tool calls."""
@@ -91,7 +112,7 @@ class TestUncloakToolCalls(unittest.TestCase):
         }
 
         # Uncloak
-        uncloaked = _uncloak_chatcompletion(mock_response, entity_map)
+        uncloaked = _uncloak_response(mock_response, entity_map)
 
         # Verify both tool calls were uncloaked
         args1 = json.loads(
@@ -116,7 +137,7 @@ class TestUncloakToolCalls(unittest.TestCase):
         entity_map = {"<PERSON_0>": "John"}
 
         # Uncloak
-        uncloaked = _uncloak_chatcompletion(mock_response, entity_map)
+        uncloaked = _uncloak_response(mock_response, entity_map)
 
         # Verify content was uncloaked but no errors from missing tool_calls
         self.assertEqual(uncloaked.choices[0].message.content, "Hello John")

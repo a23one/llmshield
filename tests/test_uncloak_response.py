@@ -12,10 +12,20 @@ Author: LLMShield by brainpolo, 2025-2026
 """
 
 import unittest
+from enum import StrEnum
+from types import SimpleNamespace
 
 from parameterized import parameterized
+from pydantic import BaseModel, ConfigDict, Field
 
+from llmshield import LLMShield
 from llmshield.uncloak_response import _uncloak_response
+
+
+class Kind(StrEnum):
+    """Type that is also text, but has to keep its type."""
+
+    CUSTOMER = "customer"
 
 
 class MockChatCompletion:
@@ -109,29 +119,195 @@ class TestUncloakResponse(unittest.TestCase):
         }
         self.assertEqual(result, expected)
 
-    def test_uncloak_pydantic_like_object(self):
-        """Test uncloaking Pydantic-like object."""
+    def test_uncloak_pydantic_model(self):
+        """Test a model keeps its type, even if a value breaks its limits."""
 
-        # Create a simple object that has model_dump method but not
-        # choices/model
-        class MockPydantic:
-            """Mock Pydantic-like object for testing."""
+        class Address(BaseModel):
+            """Model within a model."""
 
-            @staticmethod
-            def model_dump() -> dict:
-                """Serialise to dict."""
-                return {"name": "<PERSON_0>", "email": "<EMAIL_0>"}
+            city: str
 
-            @classmethod
-            def model_validate(cls, data):
-                """Create from dict."""
-                return cls()
+        class Person(BaseModel):
+            """Model with an alias, a limit, and fields it does not define."""
 
-        mock_pydantic = MockPydantic()
+            model_config = ConfigDict(extra="allow", frozen=True)
+            name: str = Field(alias="fullName", max_length=10)
+            address: Address
+            kind: Kind = Kind.CUSTOMER
 
-        result = _uncloak_response(mock_pydantic, self.entity_map)
-        expected = {"name": "John Doe", "email": "john@example.com"}
-        self.assertEqual(result, expected)
+        cloaked = Person(
+            fullName="<PERSON_0>",
+            address=Address(city="<PLACE_0>"),
+            emails=("<EMAIL_0>",),
+        )
+        entity_map = {**self.entity_map, "<PERSON_0>": "Priya Sharma"}
+        result = LLMShield().uncloak(cloaked, entity_map)
+
+        self.assertIsInstance(result, Person)
+        self.assertEqual(result.name, "Priya Sharma")
+        self.assertEqual(result.address, Address(city="New York"))
+        self.assertEqual(result.emails, ("john@example.com",))
+        self.assertIs(result.kind, Kind.CUSTOMER)
+        self.assertEqual(cloaked.name, "<PERSON_0>")
+        self.assertEqual(cloaked.emails, ("<EMAIL_0>",))
+
+    @parameterized.expand(
+        [
+            ("dict", dict),
+            ("object", SimpleNamespace),
+        ]
+    )
+    def test_signed_reasoning_is_not_changed(self, _name, make_block):
+        """Test reasoning that has to be sent back as it was received."""
+        for signature, expected in (("x", "<PERSON_0>?"), ("", "John Doe?")):
+            block = make_block(
+                type="thinking", thinking="<PERSON_0>?", signature=signature
+            )
+            (result,) = _uncloak_response([block], self.entity_map)
+            self.assertEqual(
+                result,
+                make_block(
+                    type="thinking", thinking=expected, signature=signature
+                ),
+            )
+
+    @parameterized.expand(
+        [
+            ("thinking",),
+            ("reasoning.text",),
+            ("web_search_result",),
+            ("web_search_result_location",),
+            (["thinking"],),
+            ({"thinking": 1},),
+        ]
+    )
+    def test_data_with_the_type_of_a_signed_block(self, kind):
+        """Test structured output is restored, whatever its "type" is."""
+        self.assertEqual(
+            _uncloak_response(
+                {"type": kind, "who": "<PERSON_0>"}, self.entity_map
+            ),
+            {"type": kind, "who": "John Doe"},
+        )
+
+    @parameterized.expand(
+        [
+            (
+                "numbers_that_start_the_same",
+                "<PERSON_1> <PERSON_10> <PERSON_2>",
+                {"<PERSON_1>": "Ann", "<PERSON_10>": "Tom"},
+                "Ann Tom <PERSON_2>",
+            ),
+            (
+                "value_that_looks_like_a_placeholder",
+                "<PERSON_0> <PERSON_1>",
+                {"<PERSON_0>": "<PERSON_1>", "<PERSON_1>": "Tom"},
+                "<PERSON_1> Tom",
+            ),
+            (
+                "quotes_in_json",
+                '{"name": "<PERSON_0>"}',
+                {"<PERSON_0>": 'Dwayne "Rock" Johnson'},
+                r'{"name": "Dwayne \"Rock\" Johnson"}',
+            ),
+            (
+                "backslash_before_the_slash_of_the_next_value",
+                '["<A_0>", "<A_1>"]',
+                {"<A_0>": "C:\\", "<A_1>": "/srv"},
+                r'["C:\\", "/srv"]',
+            ),
+            (
+                "nothing_to_restore_in_json",
+                '{"name":"Ann","n":1.0}',
+                {"<PERSON_0>": "Tom"},
+                '{"name":"Ann","n":1.0}',
+            ),
+            (
+                "quotes_in_text",
+                "[draft] <PERSON_0>",
+                {"<PERSON_0>": 'Dwayne "Rock" Johnson'},
+                '[draft] Dwayne "Rock" Johnson',
+            ),
+            (
+                "hostile_nesting",
+                "[" * 100_000 + "<PERSON_0>",
+                {"<PERSON_0>": "Ann"},
+                "[" * 100_000 + "Ann",
+            ),
+        ]
+    )
+    def test_uncloak_text(self, _name, text, entity_map, expected):
+        """Test each placeholder is restored exactly once."""
+        self.assertEqual(_uncloak_response(text, entity_map), expected)
+
+    @parameterized.expand(
+        [
+            ("html", "&lt;PERSON_0&gt;", "Ann O'Neil"),
+            ("html_value", "&lt;ORGANISATION_1&gt;", "Lee &amp; Sons"),
+            ("json_value", "\\u003cORGANISATION_1\\u003e", "Lee & Sons"),
+            ("json_upper_case", "\\u003CPERSON_5\\u003E", "Zoe Bell"),
+            (
+                "json",
+                '{"a": "\\u003cPERSON_3\\u003e"}',
+                '{"a": "Al \\"A\\" Li"}',
+            ),
+            ("invented_first_name", "Hi <PERSON_0_FIRST>", "Hi Ann"),
+            ("invented_after_full", "Hi <PERSON_4_FIRST>", "Hi Tom"),
+            ("first_name_of_nobody", "<PERSON_9_FIRST>", "<PERSON_9_FIRST>"),
+            (
+                "no_delimiters",
+                "PERSON_4 or PERSON_5's",
+                "Okafor or Zoe Bell's",
+            ),
+            ("other_delimiters", "[PERSON_4](URL_9)", "[Okafor](URL_9)"),
+            ("bare_first_name", "PERSON_5_FIRST, PERSON_0_FIRST", "Zoe, Ann"),
+            (
+                "bare_in_json",
+                r'{"a": "Hi\nPERSON_3", "b": "PERSON_4"}',
+                r'{"a": "Hi\nAl \"A\" Li", "b": "Okafor"}',
+            ),
+        ]
+    )
+    def test_rewritten_placeholders(self, _name, text, expected):
+        """Test placeholders that the LLM did not repeat exactly."""
+        entity_map = {
+            "<PERSON_0>": "Ann O'Neil",
+            "<ORGANISATION_1>": "Lee & Sons",
+            "<PERSON_3>": 'Al "A" Li',
+            "<PERSON_4>": "Okafor",
+            "<PERSON_4_FULL>": "Tom Okafor",
+            "<PERSON_5>": "Zoe Bell",
+            "<PERSON_5_FIRST>": "Zoe",
+        }
+        self.assertEqual(_uncloak_response(text, entity_map), expected)
+
+    @parameterized.expand(
+        [
+            "<PERSON_9> &lt;PERSON_9&gt;",
+            "PERSON_9 = person_0 + my_PERSON_0 + PERSON_0_ID + URL_12",
+            "&lt;b&gt; %3Cb%3E <person_0>",
+        ]
+    )
+    def test_other_text_is_not_changed(self, text):
+        """Test text that is only similar to a placeholder."""
+        entity_map = {"<PERSON_0>": "Ann", "<URL_1>": "x.com"}
+        self.assertEqual(_uncloak_response(text, entity_map), text)
+
+    def test_other_objects_are_not_touched(self):
+        """Test objects that are not a part of a response stay the same."""
+
+        def function():
+            """Do nothing."""
+
+        function.label = "<PERSON_0>"
+        client = SimpleNamespace(name="<PERSON_0>")
+        client.itself = client
+        data = {"function": function, "client": client, "name": "<PERSON_0>"}
+        result = _uncloak_response(data, self.entity_map)
+
+        self.assertEqual(result, {**data, "name": "John Doe"})
+        self.assertIs(result["client"], client)
+        self.assertEqual(function.label, "<PERSON_0>")
 
     def test_uncloak_chatcompletion_with_message_content(self):
         """Test uncloaking ChatCompletion object with message content."""
@@ -270,8 +446,8 @@ class TestUncloakResponse(unittest.TestCase):
 
         result = _uncloak_response(mock_obj, self.entity_map)
 
-        # Should return original object unchanged
-        self.assertEqual(result, mock_obj)
+        self.assertIsInstance(result, MockObjectWithChoices)
+        self.assertEqual(result.choices, [])
 
     def test_uncloak_complex_nested_structure(self):
         """Test uncloaking complex nested data structure."""
@@ -454,10 +630,10 @@ class TestUncloakResponse(unittest.TestCase):
                 {"names": ["Dave", "Eve"]},
             ),
             (
-                "keys_not_uncloaked",
+                "keys",
                 {"<PERSON_0>": "value"},
                 {"<PERSON_0>": "Alice"},
-                {"<PERSON_0>": "value"},
+                {"Alice": "value"},
             ),
         ]
     )
@@ -625,18 +801,14 @@ class TestUncloakResponse(unittest.TestCase):
 
         def create_anthropic_message(content):
             """Create mock Anthropic message object."""
-            return type(
-                "AnthropicMessage",
-                (),
-                {
-                    "id": "msg_test",
-                    "type": "message",
-                    "role": "assistant",
-                    "content": content,
-                    "model": "claude-3",
-                    "stop_reason": "end_turn",
-                },
-            )()
+            return SimpleNamespace(
+                id="msg_test",
+                type="message",
+                role="assistant",
+                content=content,
+                model="claude-3",
+                stop_reason="end_turn",
+            )
 
         # Test string content
         msg = create_anthropic_message("Hello <PERSON_0> from <PLACE_0>")

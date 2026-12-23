@@ -10,36 +10,54 @@ Protocols:
     PydanticLike: Protocol for Pydantic-compatible objects
 
 Functions:
-    split_fragments: Split text into processable fragments
     is_valid_delimiter: Validate delimiter strings
     wrap_entity: Create placeholder strings for entities
-    normalise_spaces: Normalize whitespace in text
     is_valid_stream_response: Check if response is streamable
-    conversation_hash: Generate hash for conversation caching
-    ask_helper: Internal helper for LLM ask operations
+    is_signed: Check if a content block is signed by the provider
 
 Author:
     LLMShield by brainpolo, 2025-2026
 """
 
 # Python imports
-import collections.abc
 import re
-from collections.abc import Generator
-from pathlib import Path
-from typing import (
-    TYPE_CHECKING,
-    Any,
-    BinaryIO,
-    Protocol,
-    Union,
-    runtime_checkable,
-)
+from collections.abc import AsyncIterable, Iterable, Mapping
+from datetime import date
+from decimal import Decimal
+from enum import Enum
+from typing import Any, Protocol, runtime_checkable
+from uuid import UUID
 
 # Local imports
+from llmshield.entity_detector import EntityType
 
-if TYPE_CHECKING:
-    from llmshield.entity_detector import EntityType
+MAX_DIGITS = 9  # Of the number in a placeholder
+
+# Matches what is between the delimiters of a placeholder: type, number and
+# ending. It is not a part of a longer name, such as "WORK_PHONE_1", but can
+# follow a digit, as of a phone number that is hidden. This is checked after
+# the first letter, as text without that letter is then skipped quickly.
+LABEL_START = r"(?<![^\W\d]\w)"
+LABEL_PATTERN = re.compile(
+    rf"({'|'.join(k.name[0] + LABEL_START + k.name[1:] for k in EntityType)})"
+    rf"_([0-9]{{1,{MAX_DIGITS}}})(?![0-9])(_[A-Z]+)?"
+)
+
+# Types of value that hold no text, so are neither cloaked nor restored. They
+# are checked for first, as there can be thousands of numbers in a response. A
+# datetime is also a date.
+UNCHANGED_TYPES = (
+    int, float, Decimal, bytes, date, UUID, Enum, type(None)
+)  # fmt: skip
+
+# Types of content block that a provider can sign or encrypt, and the field
+# that shows it: reasoning, and the results of a web search
+SIGNATURE_FIELDS = {
+    "thinking": "signature",
+    "reasoning.text": "signature",
+    "web_search_result": "encrypted_content",
+    "web_search_result_location": "encrypted_index",
+}
 
 
 @runtime_checkable
@@ -68,23 +86,6 @@ class PydanticLike(Protocol):  # pylint: disable=unnecessary-ellipsis
         ...  # pylint: disable=unnecessary-ellipsis
 
 
-def split_fragments(text: str) -> list[str]:
-    """Split the text into fragments based on the following rules.
-
-    - Split on sentence boundaries (punctuation / new line)
-    - Remove any empty fragments.
-
-    Args:
-        text: The text to split.
-
-    Returns:
-        A list of fragments.
-
-    """
-    fragments = re.split(r"[.!?]+\s+|\n+", text)
-    return [f.strip() for f in fragments if f.strip()]
-
-
 def is_valid_delimiter(delimiter: str) -> bool:
     """Validate a delimiter based on the following rules.
 
@@ -102,33 +103,33 @@ def is_valid_delimiter(delimiter: str) -> bool:
 
 
 def wrap_entity(
-    entity_type: "EntityType",
+    entity_type: EntityType,
     suffix: int,
     start_delimiter: str,
     end_delimiter: str,
+    form: str | None = None,
 ) -> str:
     """Wrap an entity in a start and end delimiter.
 
     The wrapper works as follows:
     - The value will be wrapped with START_DELIMETER and END_DELIMETER.
     - The suffix will be appended to the entity.
+    - So will the form, for another name of the same entity.
 
     Args:
         entity_type: The entity to wrap.
         suffix: The suffix to append to the entity.
         start_delimiter: The start delimiter.
         end_delimiter: The end delimiter.
+        form: How a name relates to the first one with this suffix, such as
+            "FIRST" for a first name.
 
     Returns:
         The wrapped entity.
 
     """
-    return f"{start_delimiter}{entity_type.name}_{suffix}{end_delimiter}"
-
-
-def normalise_spaces(text: str) -> str:
-    """Normalise spaces by replacing multiple spaces with single space."""
-    return re.sub(r"\s+", " ", text).strip()
+    label = f"{entity_type.name}_{suffix}" + (f"_{form}" if form else "")
+    return f"{start_delimiter}{label}{end_delimiter}"
 
 
 def is_valid_stream_response(obj: object) -> bool:
@@ -138,139 +139,37 @@ def is_valid_stream_response(obj: object) -> bool:
         obj: The object to check.
 
     Returns:
-        True if obj is an iterable suitable for streaming, False otherwise.
+        True if obj is a synchronous or asynchronous iterable suitable for
+        streaming, False otherwise.
 
     """
-    # Exclude string-like and mapping types
-    excluded_types = (str, bytes, bytearray, collections.abc.Mapping)
-    return isinstance(obj, collections.abc.Iterable) and not isinstance(
+    # Exclude string-like and mapping types, and models that yield their fields
+    excluded_types = (str, bytes, bytearray, Mapping, PydanticLike)
+    return isinstance(obj, Iterable | AsyncIterable) and not isinstance(
         obj, excluded_types
     )
 
 
-# Type alias that follows the OpenAI API input format for model responses.
-# This includes strings, lists of strings, dictionaries, Pydantic-like objects,
-# file paths, file-like objects, raw binary data, and tuples of filename and
-# content.
-Input = Union[
-    str,  # Single string
-    list[str],  # List of strings
-    "PydanticLike",
-    Path,  # File paths
-    BinaryIO,  # File-like objects (open files)
-    bytes,  # Raw binary data
-    tuple[str, bytes],  # (filename, content) pairs
-]
+def is_signed(block: Any) -> bool:
+    """Check if a content block is signed or encrypted by the provider.
 
-
-def _should_cloak_input(input_data: Input) -> bool:
-    """Determine if the input should be cloaked.
-
-    Only string and list[str] inputs are cloaked.
+    It has to be sent back exactly as it was received, so its placeholders
+    are neither restored nor cloaked. Without a signature, it is like any
+    other text, as is the user's own data that happens to have such a type.
 
     Args:
-        input_data: The input to check
+        block: A content block, or anything else
 
     Returns:
-        bool: True if input should be cloaked, False otherwise
+        True if it is signed or encrypted, False otherwise
 
     """
-    return isinstance(input_data, str | list)
+    is_dict = isinstance(block, dict)
+    kind = block.get("type") if is_dict else getattr(block, "type", None)
+    if not isinstance(kind, str) or kind not in SIGNATURE_FIELDS:
+        return False
+    field = SIGNATURE_FIELDS[kind]
+    return bool(block.get(field) if is_dict else getattr(block, field, None))
 
 
-def ask_helper(
-    shield,
-    stream: bool,
-    allowlist: frozenset[str] | None = None,
-    **kwargs,
-) -> str | Generator[str, None, None]:
-    """Handle the ask method of LLMShield.
-
-    This function checks if the input should be cloaked and handles both
-    streaming and non-streaming cases using the provider system.
-
-    Args:
-        shield: The LLMShield instance.
-        stream: Whether to stream the response.
-        allowlist: Terms to exclude from cloaking.
-        **kwargs: Additional keyword arguments to pass to the LLM function.
-
-    Returns:
-        str | Generator[str, None, None]: The response from the LLM.
-
-    """
-    # * 1. Get the input text and determine parameter name
-    input_param = "message" if "message" in kwargs else "prompt"
-    input_text = kwargs[input_param]
-
-    if _should_cloak_input(input_data=input_text):
-        # * 2. Cloak the input text
-        cloaked_text, entity_map = shield.cloak(
-            input_text,
-            allowlist=allowlist,
-        )
-
-        # * 3. Execute the LLM call via the provider
-        llm_response, actual_stream = shield.provider.execute_single_message(
-            cloaked_text, input_param, stream, **kwargs
-        )
-
-        # * 6. Uncloak and return
-        if actual_stream:
-            if not is_valid_stream_response(llm_response):
-                # LLM didn't return a valid stream, treat as non-streaming
-                return iter([shield.uncloak(llm_response, entity_map)])
-            return shield.stream_uncloak(llm_response, entity_map)
-        # Non-streaming: uncloak complete response
-        return shield.uncloak(llm_response, entity_map)
-
-    # No cloaking needed, call LLM directly via provider
-    return shield.provider.execute_raw(**kwargs)
-
-
-# Typedef for a hashable type used for conversation keys.
-Hash = int
-Message = dict[str, str]
-
-
-def conversation_hash(obj: Message | list[Message]) -> Hash:
-    """Generate a stable, hashable key for a message or a list of messages.
-
-    If a single message is provided, hash its role and content.
-    If a list of messages is provided, hash the set of (role, content) pairs.
-    """
-    if isinstance(obj, dict):
-        # Single message - handle None content
-        content = obj.get("content", "")
-        if content is None:
-            content = ""
-        elif isinstance(content, list):
-            # Handle list content (Anthropic tool results)
-            content = str(content)
-        return hash((obj.get("role", ""), content))
-
-    # Handle non-dict objects (like Anthropic Message objects)
-    if hasattr(obj, "role") and hasattr(obj, "content"):
-        # Single message object
-        content = getattr(obj, "content", "")
-        if content is None:
-            content = ""
-        return hash((getattr(obj, "role", ""), str(content)))
-
-    # List of messages
-    hash_items = []
-    for msg in obj:
-        if isinstance(msg, dict):
-            content = msg.get("content", "")
-            if content is None:
-                content = ""
-            elif not isinstance(content, str):
-                content = str(content)
-            hash_items.append((msg.get("role", ""), content))
-        else:
-            # Handle message objects (like Anthropic Message objects)
-            content = getattr(msg, "content", "")
-            if content is None:
-                content = ""
-            hash_items.append((getattr(msg, "role", ""), str(content)))
-    return hash(tuple(hash_items))
+type Message = dict[str, Any]

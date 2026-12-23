@@ -23,8 +23,6 @@
 9-5
 A&E
 A1 Steak Sauce
-A4
-A6
 AA Insurance
 AAA
 AAA 01 Center WS
@@ -36,16 +34,13 @@ AB-inBev
 ABB
 ABB Grain Limited
 Abbott Laboratories
-ABC
 ABC Learning
 AbeBooks
 Abercrombie & Fitch
 ABN Amro
-About Us
 Abreva
 Absolut
 Accell Group
-Accent
 Accenture
 Accord
 Accu-Chek
@@ -55,12 +50,11 @@ Ace Radio
 Acer
 Acesita
 Acindar SA
-Acne
 Aconquija Water
-Acrobat
 Acropolis Rally
 Acsa Argentina
 Actimel
+ActiveCampaign
 Activia
 Acura
 Acuvue
@@ -102,6 +96,7 @@ Air India
 Air Jordan
 Air New Zealand
 AirAsia
+Airbnb
 Airbus
 AirElite
 Airtel
@@ -156,7 +151,6 @@ Amana
 Amazon.com
 Ambank
 AmBev
-Ambien
 Amcor
 America Online
 American Airlines
@@ -178,7 +172,6 @@ Amtrak
 Amul
 AmÃ©rica Latina LogÃ­stica
 ANCA
-Anchor
 Andrade Gutierrez
 Andritz
 Angel Soft
@@ -220,7 +213,6 @@ Aristocrat Leisure Limited
 Ariston
 Arla
 Arm & Hammer
-Armada
 Armani
 Armol All
 Arnott's Biscuits Holdings
@@ -231,7 +223,6 @@ Ashley Furniture
 Asiana Airlines
 Asics
 ASM International
-Aspirin
 Aston Martin
 Astra International
 Astra Zeneca
@@ -246,15 +237,12 @@ Atlas Pacific Limited
 Auchan
 Audi
 Aunt Jemima
-Aura
 Aussie
 Austal Ships
 Austar
 Austcorp
 Austereo Radio Network
-Australia
 Australia Asia Airlines
-Australian
 Australian Agricultural Company
 Australian Air Express
 Australian Biodiesel Group Limited
@@ -269,17 +257,15 @@ Australian Submarine Corporation
 Austrend International
 Ausway
 Autogrill
+AutoNation
 AutoTrader
 AutoZone
-Avalanche
 Avalon
 Aveda
 Aveeno
-Avenger
 Aveo
 Avexa Limited
 Avia
-Aviator
 AvibrÃ¡s
 Avis
 Aviva
@@ -287,7 +273,6 @@ Avon
 Avonmore
 AWB Limited
 AXA
-Axe
 Axis Bank
 Azercell
 Azul Brazilian Airlines
@@ -329,6 +314,7 @@ Banco Popular
 Banco Rio de la Plata SA
 Banco Safra
 Band-Aid
+Bandcamp
 Banestes
 Bang & Olufsen
 Bank of America
@@ -361,7 +347,6 @@ Bazooka
 BBC
 BBVA
 BCBG
-BCE
 BCI-Banco Credito
 Bean Media Group
 Beanie Babies
@@ -375,7 +360,6 @@ Bed Head
 Bed, Bath & Beyond
 Beeline
 Beerenberg Farm
-Beetle
 Beiersdorf
 Belco
 Belgacom
@@ -393,22 +377,22 @@ Bertolli
 Bertolli Olive Oil
 Best Buy
 Best Western
+BetterHelp
 Betty Crocker
 BHP Billiton
 Bianchi
-BIC
-Bic
 Big Bazaar
 Big Lots
 Big M
 Big Mac
 Big Rock Brewery
+BigCommerce
 Billabong
 Bimbo
 Biolage
+BioNTech
 Biore
 Biosilk
-Biotech
 Birds Eye
 Birkenstock
 Bisquick
@@ -422,13 +406,13 @@ Blancpain
 Blaupunkt
 Blistex
 Blockbuster
-Blog
 Bloomingdale's
 Blow Pop
 Blue Cross
 Blue Dart
 Blue Ribbon
 Bluebird Foods
+BlueCross
 Bluefish Communications
 Bluescope
 Blumarine
@@ -446,28 +430,25 @@ Bohae
 Bohemia
 Bombardier
 Bonanza
-Bonds
 Bonduelle
 Bonia
 Bonne Bell
 Bonox
+BookMyShow
 Boomer
 Boost Juice
 Boost Mobile
 Boots
 Boppy
 Boral Limited
-Borders
 Borealis
 Bosch
 BOSE
 Bossa Nova
 Boston Market
 Boston Scientific
-BOTOX
 Bottega Veneta
 Boucheron
-Bounty
 Bouygues Telecom
 Bowflex
 Boxster
@@ -479,8 +460,6 @@ Bradesco
 Bradespar
 Brahma
 Brambles Industries
-Brand Architecture
-Brand Name Research
 Brandchannel
 Brasil Foods
 Brasil Telecom
@@ -496,7 +475,6 @@ Brequet
 Breville
 Breyer's
 Bridgestone
-Bright
 Brioni
 Brisbane Capital
 Brisco
@@ -516,7 +494,6 @@ Bubble Yum
 Bubblicious
 Buckle, Inc.
 Bud Light
-Budget
 Budweiser
 Buffalo Wild Wings
 Bugatti
@@ -542,7 +519,9 @@ Business Week
 Busscar
 Butterball
 Butterfinger
+BuzzFeed
 BYD
+ByteDance
 BÃ¶hler-Uddeholm
 C&A
 Cabbage Patch Kids
@@ -571,7 +550,6 @@ Canadian National Railway
 Canadian Natural Resources
 Canadian Tire
 Canal Plus
-Candy
 Candy Land
 Canon
 CAP Gemini
@@ -583,7 +561,6 @@ Capri Sun
 Captain Morgan
 Caracu
 Caramello Koala
-Caravan
 Cardinal Health
 Carebear
 Carefree
@@ -610,7 +587,6 @@ Cascade Brewery
 Cascadian Farm
 Cascina Verdesole
 Casey's General Store
-Casino
 Casio
 Cass
 Castablast
@@ -622,7 +598,6 @@ Cathay Pacific
 CBS
 Cbus
 CC's
-CCR
 CDW
 Ceat
 Celcom
@@ -640,12 +615,11 @@ Centrale Latte Roma
 Centrino
 Centro Properties Group
 Century 21
+CenturyLink
 Cerpa
 Cerpinha
 Cerruti
 CESP
-Challenger
-Champion
 Chanel
 Chang Beer
 Changyu
@@ -661,7 +635,6 @@ Cheetos
 Cheez Whiz
 Cheez-It
 Cheezels
-Chef
 Chef Boyardee
 Chemeq
 CHEP
@@ -700,7 +673,6 @@ Chunghwa Telecom Co
 Chupa Chups
 Cialis
 Cielo
-Cif
 CIMB
 Cindor
 Cinemax
@@ -717,8 +689,6 @@ CitroÃ«n
 City Telecom
 city'super
 CityRail
-Civic
-CJ
 Clag
 Claire's Stores, Inc.
 Clairol
@@ -732,17 +702,15 @@ Clear Eyes
 Clearasil
 Clearly Canadian
 Clif Bar
-Clinic
 Clinique
 Clorox
-Clue
+Cloudflare
 CMBC
 CMPC
 CNN
 CNP Assurances
 Co-op
 Coach
-Cobalt
 Coca-Cola
 Coca-Cola Amatil
 Cochlear Limited
@@ -752,6 +720,7 @@ Cococontacts Pty Ltd
 Cocomat
 Codan Limited
 Codelco
+Coinbase
 Cointreau
 Coke Zero
 Colavita
@@ -770,7 +739,6 @@ Comfort Flex Waistband
 ComgÃ¡s
 Commerzbank
 Commonwealth Bank
-Company Naming
 Compaq
 Compass Resources
 Computershare
@@ -778,9 +746,7 @@ ConAgra
 Conair
 ConnectEast
 ConocoPhillips
-Contact Us
 Conti
-Continental
 Continental Airlines
 Converse
 Cookie Time
@@ -797,6 +763,7 @@ Copesa
 Coppertone
 Cordell Information
 Corelle
+CoreWeave
 Corn Flakes
 Corn Pops
 CorningWare
@@ -805,7 +772,6 @@ Corona
 CorpBanca
 Corsendonk Pater Noster
 Coruba
-Corvette
 Cosan
 Cosmote
 Costco
@@ -813,7 +779,6 @@ Cott
 Cottee's
 Cotton Inc.
 Cottonelle
-Countdown
 Country Crock
 Country Energy
 Courtyard by Marriott
@@ -833,11 +798,11 @@ Crazy John's
 Credit Agricole
 Credit Mutual
 Credit Suisse
-Crest
 Crestor
 Crisco
 Crispix
 Crocodile Garments
+CrowdStrike
 Crown Lager
 Crown Limited
 Crown Pilsner
@@ -852,7 +817,7 @@ CSR Limited
 Ctrip
 Cub Foods
 Cummins
-Curves
+CureVac
 CVS
 Cyber-Shot
 CyberLink
@@ -866,7 +831,6 @@ Daikin
 Daimler
 Dairy Farmers
 Dairy Queen
-Daisy
 DaKine
 Dakota
 Dallmayr
@@ -876,13 +840,14 @@ Darden
 Darlie
 Darrell Lea
 Dasani
+Databricks
 Datacom
+Datadog
 Dave & Busters
 David Jones Limited
 David Stubbs & Partners Consulting Engineers Pty Ltd
 David's Bridal
 Davidoff
-Dawn
 DayQuil
 Days Inn
 DBS Bank
@@ -891,7 +856,7 @@ De Koninck
 De'Longhi
 DeBeers
 Deborah Milano
-Degree
+DeepMind
 deGrisogono
 Del Monte
 Delirium Tremens
@@ -912,6 +877,7 @@ Dettol
 Deutsche Bank
 Deutsche Post
 Devassa
+DeviantArt
 DeVry
 DeWALT
 Dexia
@@ -920,17 +886,16 @@ DHL Express
 DIA
 Diadora
 Diageo
-Dial
 Diaper Genie
 Dick Smith Electronics
 Dick Smith Foods
 Dick's Sporting Goods
 Dickies
-Diesel
 Diet Coke
 Diet Pepsi
 DiGi
 Digiorno
+DigitalOcean
 Dillard's
 Dilmah
 Dinty Moore
@@ -962,6 +927,7 @@ Dom Perignon
 Dom Preignon
 Domino's Pizza
 Don de Dieu
+DoorDash
 Dorf Clark Industries Limited
 Doritos
 Doublemint
@@ -975,6 +941,7 @@ Dr Pepper
 Dr. Denim Jeansmakers
 Dr. Oetker
 Dr. Scholl's
+DraftKings
 Dragon Bleu
 Dragonair
 Draka
@@ -983,6 +950,7 @@ Drano
 DreamWorks
 Drewry's
 Driza-Bone
+Dropbox
 Drpers
 DSM
 DTDC
@@ -1013,12 +981,12 @@ Easy Jet
 Easy Spirit
 Easy-Bake
 Easy-Off
+easyJet
 EasyShare
 Eaton
 eBay
 EBX Group
 Ecco
-Eclipse
 EDF Electric
 Edy's
 Effigy Press
@@ -1036,7 +1004,6 @@ Electrasol
 Electrolux
 Element Skateboards
 Elevit
-Elf
 Elfin Cars
 Eli Lilly
 Elion
@@ -1062,15 +1029,11 @@ Energizer
 EnergyAustralia
 Engin
 Eni S.p.A.
-Ensure
 Entel PCS
 Enterprise Rent-A-Car
 EnviroMission
-Envoy
-EOS
 Epcot
 Epson
-Equal
 Equinox
 Eraring Energy
 Ergon
@@ -1097,6 +1060,7 @@ Ethical Ocean
 Etienne Aigner
 Etos
 Eucerin
+Eurostar
 EVA Air
 Evenflo
 Eveready
@@ -1105,15 +1069,10 @@ Evga S.A.
 Evian
 Evora
 Excedrin
-Excellence
+Expedia
 Expedia.com
-Expedition
-Explorer
-Export
 Express Virtual Meetings
-Extra
 Exxon Mobil
-Ezine
 F. Whitlock & Sons Ltd
 Fabral
 Facebook
@@ -1124,11 +1083,11 @@ Falabella
 Falcon Bridge
 Family Dollar
 Famous Amos
+FanDuel
 Fannie Mae
 Fanta
 Fantastik
 Farberware
-Farmers
 Fashion TV
 Febreze
 FedEx
@@ -1148,6 +1107,7 @@ Fifth Avenue Show Repair
 Fila
 Filippa K
 Finaciero
+FireEye
 Firestone
 First Data
 First Response
@@ -1167,7 +1127,6 @@ Florena
 Florida Orange Juice
 Florigene
 Fluor
-Focus
 Folgers
 Folli Follie
 Fonterra
@@ -1182,9 +1141,9 @@ Formula 409
 Forrester
 Forte
 Fortescue Metals Group
+Fortinet
 Fortis
 Fortwo
-Fossil
 Foster's Lager
 Foster's
 Fosters
@@ -1199,18 +1158,18 @@ Freddie Mac
 FreeCreditReport.com
 Freehand Group
 Freeserve
-Freestyle
 French's
 Fresca
 Fresenius Medical Care
 Fresh Steps
 Fresh'n Fruity
+FreshBooks
 Freshlook
+Freshworks
 Fridgidaire
 Friesland Bank
 Friskies
 Frito-Lay
-FrontLine
 Froot Loops
 Frooti
 Frucor
@@ -1223,11 +1182,8 @@ Fujitsu
 Fulinmen
 Funnelback
 Funyuns
-Fusion
 Fuzion
-FX
 G2000
-G6
 Gafisa
 Gagfah
 Galant
@@ -1240,7 +1196,6 @@ Gap
 Gardetto's
 Garmin
 Garnier
-GAS
 Gatorade
 Gauloises
 GCP Australia Ltd
@@ -1250,7 +1205,6 @@ General Electric
 General Mills
 General Motors
 Geniki Bank
-Genius
 Genting
 Geocell
 George Foreman
@@ -1260,22 +1214,21 @@ Geox
 Gerber
 Gerdau
 Gianfranco Ferre
-Giant
 Giant Eagle
-Gigabyte
 Gillette
 Giordano International Limited
 Giorgio Armani
 Givenchy
-Glad
 Glade
 GlashÃ¼tte
+Glassdoor
 GlaxoSmithKline
 Global Linguistics
 Global TÃ¡xi AÃ©reo
 GM
 GMAC
 GNC
+GoDaddy
 Godiva
 Godrej
 Gol Transportes AÃ©reos
@@ -1286,7 +1239,6 @@ Golden Gaytime
 Golden Grahams
 Golden Harvest
 Golden North
-Goldfish
 Goldman Sachs
 Gome
 Good & Plenty
@@ -1319,7 +1271,6 @@ Group Sense PDA
 Grupo Folha
 Grupo Schincariol
 Gruppo Generali
-GT
 GTO
 Guararapes
 Gucci
@@ -1333,7 +1284,6 @@ GWA International Limited
 H&M
 H&R Block
 H-E-B
-H2
 Haagen-Dazs
 Habib's
 Hacky Sack
@@ -1343,8 +1293,6 @@ Haigh's chocolates
 Hainan Airlines
 Haldiram
 Halifax
-Hallmark
-Halls
 Hamburger Helper
 Hampton Inn
 Hana Bank
@@ -1358,7 +1306,6 @@ Hard Rock CafÃ©
 Hardee's
 Haribo
 Harley-Davidson
-Harp
 Harris Teeter
 Harry Potter
 Harry Rosen
@@ -1373,10 +1320,10 @@ HBO
 HDFC Bank
 Head & Shoulders
 Health2000
+HealthEquity
 Healtheries
 Healthscope
 Healthy Choice
-Heath
 Hefty
 Heijamns
 Heineken
@@ -1386,13 +1333,13 @@ Hell Pizza
 Hellenic Petroleum
 Hellman's
 Hello Kitty
+HelloFresh
 Helzberg Diamond
 Henkel
 Hennes
 Hennessy
 Henry Jones IXL
 Herbal Essences
-Hercules
 Hering
 Hermes Paris
 HermÃ©s
@@ -1423,10 +1370,10 @@ Hollister
 Holly Hobbie
 Hollys Coffee
 Holsten
-Home
 Home Depot
 Home Shopping Network
 Homedics
+HomeServe
 Honda
 Honey Bunches of Oat
 Honeysuckle Development Corporation
@@ -1490,11 +1437,9 @@ IKEA
 iLANs Integrated LAN Services
 Illy
 IMAX
-Imodium
 Impala
 Imperial Oil
 Imtech
-In the News
 In.gr
 Inalca
 Incat
@@ -1506,13 +1451,10 @@ Infiniti
 Infosys
 ING
 Ingham
-Innocent
 Inraero
-Inspiration
 InStyle
 Insurance Australia Group
 Intel
-Inter
 Intergy Consulting
 IntermarchÃ©
 International Paper
@@ -1522,11 +1464,9 @@ Interpark
 Intesa Sanpaolo
 Intracom
 Intralot
-Intuition
 Invisalign
 Inxmail Australia Pty Limited
 Iochpe-Maxion
-Ion
 IOOF Funds
 IOPE
 iPad
@@ -1543,7 +1483,6 @@ ITC
 ITT Technical Institute
 iTunes
 Iveco
-Ivory
 IWC
 J. Lindeberg
 J.C. Penney
@@ -1570,7 +1509,6 @@ Jenn-Air
 Jenny Craig
 Jeopardy!
 Jergens
-Jet
 JetBlue
 Jetstar
 Jetta
@@ -1581,7 +1519,6 @@ Jim Beam
 Jimmy Dean
 JLeutenegger Pty Ltd
 JobStreet.com
-Jockey
 Joe's Crab Shack
 John Deere
 John Fairfax Holdings
@@ -1601,7 +1538,6 @@ Juan Valdez CafÃ©
 Juicy Couture
 Juicy Fruit
 Juicy Juice
-Jumbo
 Jumbo S.A.
 JumboTron
 Just For Men
@@ -1611,14 +1547,12 @@ Jyske Bank
 JÃ¤germeister
 K-Swiss
 K-Y
-K2
 K9 Advantix
 KahlÃºa
 Kaiser
 Kaiser Permanente
 Kangaroo Bus Lines
 Kapiti Fine Foods
-Kappa
 Karo
 Kashi
 KBC
@@ -1720,7 +1654,6 @@ Lakme
 Lambic
 Lamborghini
 LAN Airlines
-Lancer
 Lancia
 Lancome
 LancÃ´me
@@ -1729,7 +1662,6 @@ Land Rover
 Landor & Hawa
 Lane Crawford
 LaneÃ­ge
-Language History
 Latex Gloves
 LavAzza
 Lavipharm
@@ -1741,11 +1673,11 @@ Le Monde
 Leader Price
 Leading Edge Group
 Lean Cuisine
-LeapFrog
 Lecker
 Lee
 Lee Kim Kee
 Leffe
+LegalZoom
 Lego
 LEGO
 Legrand
@@ -1780,9 +1712,9 @@ Lincoln
 Lincoln Logs
 Lindt
 Linens ân Things
-Linguistically Based
+LinkedIn
 Lion Nathan
-Lipitor
+Lionsgate
 Lipton
 Liqui Moly
 Liqui-Gel
@@ -1796,6 +1728,7 @@ LiveBackup
 Liz Claiborne
 Lloyds TSB
 Locatelli
+Lockheed
 Lockheed Martin
 Logitech
 Lojas Americanas
@@ -1814,7 +1747,6 @@ Louis Vuitton
 Lowe's
 Lowes Menswear
 Lubriderm
-Lucky
 Lucky Charms
 Lucky Lager
 Lufthansa
@@ -1851,7 +1783,6 @@ Madrigal Shipping Lines
 Maersk
 Magazine LuÃ­za
 Maggi
-Magic
 Magic Chef
 Magic Marker
 MagiKLEEN Premium Products
@@ -1859,9 +1790,8 @@ Magna Doodle
 Magna International
 Magnavox
 Magnit
-Magnum
 Mahou
-Mainland
+Mailchimp
 Major League Baseball
 Make-up Art Cosmetics
 Maker's Mark
@@ -1874,15 +1804,12 @@ Mambo Graphics
 Mamonde
 Manchester United
 Mandarina Duck
-Mango
 Manulife Financial
 Manwich
 MapQuest
-Marathon
 Marcolini
 Marcopolo
 Marfig
-Mariner
 Mark's
 Marks & Spencer
 Marlboro
@@ -1903,7 +1830,6 @@ Master Craft
 Master Kong
 MasterCard
 Mastica
-Matchbox
 Matebo
 Mattel
 Mattress Giant
@@ -1925,7 +1851,6 @@ McDonald's
 McKesson
 MDX
 MEA Advisory
-Mead
 Meadow Fresh
 Meadow Lea
 MECWA
@@ -1951,10 +1876,8 @@ Mervyn's
 Metal Storm
 Metaxa
 Metcash
-Meteor
 Metersbonwe
 MetLife
-Metro
 Metro Cash and Carry
 Metrogames
 Metters
@@ -1968,6 +1891,7 @@ Michelob
 Microsoft
 Microsoft Corporation
 Microsoft Office
+MicroStrategy
 Midas
 Midea
 Midol
@@ -2005,7 +1929,8 @@ Molson Canadian
 Molson Export
 Mondetta Clothing Company
 Mondi
-Monopoly
+MoneyGram
+Moneysupermarket
 Monoprix
 Monsanto
 Monster.com
@@ -2021,13 +1946,13 @@ Mortein
 Moschino
 Motel 6
 Mother Dairy
+Mothercare
 Motorola
 Motrin
 Motta
 Motul
 Moulinex
 Mountain Dew
-Mountaineer
 Moutai
 Movicom
 Movistar
@@ -2045,14 +1970,12 @@ MSN
 MTS
 MTV
 Mulino Bianco
-Multiplex
 Munchkin
 Munich Re
 Murano
 Murphy Oil
 Murrays
 Must See TV
-Mustang
 My Little Pony
 Myer
 Mylanta
@@ -2065,8 +1988,7 @@ Nabisco
 Nair
 Name DNA Detection
 Name DNA Validation
-Naming Articles
-Naming Resources
+Namecheap
 Nanyang Commercial Bank
 NAPA Auto Parts
 Naraya
@@ -2086,8 +2008,8 @@ Naturalizer
 Nature Valley
 Nature's Path
 Nature's Way
+NatWest
 Nautica
-Navigator
 NBC
 Ncell
 NCR Systems
@@ -2103,11 +2025,12 @@ NescafÃ©
 Nestea
 Nestle
 Nestle Pure Life
-Net
+NetApp
 Netcom
 Netflix
 Netscape
 Netstarter
+NetSuite
 Netto
 Neuhaus
 Neutrogena
@@ -2118,12 +2041,12 @@ New York Times
 Newcastle Port Corporation
 Newcrest Mining
 News Corporation
-Newsletter
 Newsweek
 Newton's
 Nexen
 Nexis
 Nextel
+NextEra
 Nexxus
 NFL
 Nickelodeon
@@ -2139,7 +2062,6 @@ Nippon Paint
 Nissan
 Nivea
 Nixon Watches
-No Name
 Nobby's
 Noggin IT
 Nokia
@@ -2166,7 +2088,6 @@ NTUC Fairprice
 Nu Skin
 Nudie Jeans
 Nufarm
-Nurofen
 Nutella
 NutraSweet
 Nutreco
@@ -2179,14 +2100,12 @@ Nykredit
 NyQuil
 NZ Post
 O boticÃ¡rio
-Ocean
 Ocean & Earth
 Ocean Pacific
 Ocean Park
 Ocean Spray
 OceanAir
 Odd Molly
-Odyssey
 Oettinger
 Off!
 Office Depot
@@ -2204,7 +2123,6 @@ Old Style Pilsner
 Old Vienna
 Olive Garden
 Olympus
-Omega
 OmniPro
 Omnitel
 OMO
@@ -2213,9 +2131,10 @@ One-A-Day
 OneSteel
 Onex
 Onida
+OnlyFans
 Onstar
-Opal
 Opel
+OpenText
 Oporto
 Oprah
 Optus
@@ -2240,14 +2159,11 @@ Osim
 Osram
 Oster
 Ottogi
-Our Clients
 Oust
-Outback
 Outback Steakhouse
 Outblaze
 Outlook
 Ovaltine
-Overstock
 Oxiclean
 OXO
 Ozinode Technologies Pte Ltd
@@ -2263,7 +2179,7 @@ Pacsafe
 Paddle Pop
 Padini
 PAK ân SAVE
-Palm
+Palmolive
 Pampers
 Pams
 Panadol
@@ -2277,7 +2193,6 @@ Papa John's
 Papa Murphy's
 Paper Mate
 Paper Plus Group
-Paramount
 Park Avenue
 Parker Hannifin
 PARKnSHOP
@@ -2289,25 +2204,21 @@ Passat
 Patagonia
 Patek Philippe
 Patrick Corporation
-Patron
 Patties Bakery
 Paul Mitchell
 Paulaner
 Pauls
 Pavesi
-Pavilion
 Paxil
-PayDay
 Payless Entertainment
 Payless Shoe Source
+PayPal
 PBS
 PCCW
-Pearl
 Pearl Vision
 Pearson
 Pedialyte
 Pediasure
-Pedigree
 Pelargos
 Pennzoil
 Pentium
@@ -2317,6 +2228,7 @@ Pep Boys
 Pepcid
 Pepperidge Farm
 Pepsi
+PepsiCo
 Pepsodent
 Pepto-Bismol
 Percocet
@@ -2349,6 +2261,7 @@ Philadelphia Cream Cheese
 Philip Morris
 Philips
 Phillips
+PhonePe
 Photoshop
 Physicians Formula
 Piaget
@@ -2356,14 +2269,11 @@ Picaroons Traditional Ales
 PicNet Pty Ltd
 Piggly Wiggly
 Pillsbury
-Pilot
 Pine O Cleen
 Pine-Sol
 Pineapple Lumps
 Ping An
-Pioneer
 PIPE Networks
-Piping
 PiratfÃ¶rlaget
 Pirelli
 Pirulin
@@ -2377,19 +2287,16 @@ Pizza Rolls
 Placemarkers
 Planned Parenthood
 Planters
-Plavix
 Play-Doh
 Playboy
 PlaySkool
 PlayStation
 Playtex
-Pledge
-Plus
 Plymouth
 PNC Financial
 Pokemon
-Polar
 Polaroid
+PolicyBazaar
 Polly Pocket
 Polo Ralph Lauren
 Pompui
@@ -2404,16 +2311,17 @@ Porsche
 Porta Potti
 POSCO
 Post-it
+Postmates
 Pound Puppies
+Poundland
 Power Computers
 Power Corp of Canada
 PowerBar
+PowerSchool
 Prada
 Praktiker
 Prego
-Premier
 Preparation H
-President
 President's Choice
 Priceline
 PricewaterhouseCoopers
@@ -2422,17 +2330,13 @@ Princess Cruises
 Pro-Perspective
 Proactiv
 Procter & Gamble
-Product Naming
 Progressive
 Progresso
 Project Eden
 Promina Group Limited
-Promise
-Propel
 Propellerhead Software
 Proton Bank
 Proximus
-Prozac
 Prudential
 PTT
 Public Bank
@@ -2453,8 +2357,6 @@ Qantas
 QMI Solutions Limited
 QNX
 Qorison
-QR
-Quake
 Quaker
 Qualcomm
 Quality Bakers
@@ -2465,8 +2367,8 @@ Quattro
 Qubix Pty Ltd
 Quebecor
 Queiroz GalvÃ£
-Quest
 Quick Books
+QuickBooks
 Quicksilver
 Quiksilver
 Quilted Northern
@@ -2476,11 +2378,11 @@ Qwest
 QX56
 R. M. Williams
 Rabobank
+Rackspace
 Radeberger
 Radio Shack
 Radisson
 Ragstock
-Raid
 Raiffesien Bank
 Rail Control Systems Australia
 Rail Infrastructure Corporation
@@ -2488,8 +2390,6 @@ Rainbow Brite
 Raisinets
 Ramsay Health Care
 Randstad
-Range
-Ranger
 Raoul
 Rav4
 Rawlings
@@ -2502,7 +2402,6 @@ RBS
 RCA
 RE/MAX
 Reader's Digest
-Rebel
 Recaro
 Red Bull
 Red Cross
@@ -2517,10 +2416,7 @@ RedeTV!
 Redheads
 Redken
 Reebok
-Reef
 Reese's
-Regent
-Reload
 Rembrandt
 Remington
 Remy Martin
@@ -2539,7 +2435,6 @@ Revlon
 Rewe
 Reynolds
 Reynolds Stockbrokers
-Rhapsody
 RHB Bank
 Ricard
 Rice Krispies
@@ -2549,8 +2444,10 @@ Ricoh
 Ricola
 Riesen
 Right Guard
+Rightmove
 Rimmel
 Rin
+RingCentral
 RingkÃ¸bing Landbobank
 Rinker Group
 Rio Tinto
@@ -2558,15 +2455,14 @@ Rio Tinto Alcan
 Rio Tinto Group
 Rip Curl
 Rit
-Ritalin
 Rite Aid
 Ritz
 Ritz-Carlton
 Rivers Australia
-RL
 Road Runner
 Roberto Cavalli
 Robin's Donuts
+Robinhood
 Robitussin
 Rochefort
 Rockport
@@ -2590,7 +2486,6 @@ Ross Stores
 Rossi Residencial
 Roundy's
 Routan
-Rover
 Rowenta
 Roxy
 Roy Morgan Research
@@ -2598,7 +2493,6 @@ Royal BAM Group
 Royal Bank of Canada
 Royal Bank of Scotland
 Royal Caribbean
-RTL
 Rubbermaid
 Ruby Tuesday
 Ruffles
@@ -2611,7 +2505,6 @@ Ryanair
 Ryman Healthcare
 S. Pellegrino
 S.T. Dupont
-S40
 Saab
 Sabesp
 Safe Auto Insurance
@@ -2631,7 +2524,6 @@ Samby
 Samsonite
 Samsung
 San Benedetto
-Sandals
 SanDisk
 Sandman Hotels
 Sandvik
@@ -2646,7 +2538,6 @@ Santander
 Sante
 Santos
 Sanyo
-SAO
 SAP
 Sara Lee
 Saracakis
@@ -2659,7 +2550,6 @@ SBT
 Schick
 Schincoariol
 Schindler
-Scholastic
 Schooner Lager
 Schwan's
 Schwarzkopf
@@ -2668,7 +2558,6 @@ Schwinn
 Science Diet
 Scion
 Scooter Store
-Scotch
 Scotch-Brite
 Scotchgard
 Scott
@@ -2683,11 +2572,9 @@ Seamless CMS
 Sean John
 Sears
 Seasonale
-SEAT
 SEB
 Sebring
 Second Cup
-Secret
 Sector 9
 Sectra
 Sedona
@@ -2696,12 +2583,14 @@ Select Comfort
 Selsun Blue
 Selters
 Sensodyne
+SentinelOne
 Seoul Milk
 Sephora
 Septwolves
 Sequoia
 Seratec Pty Ltd
 Serta
+ServiceNow
 SES
 Sesame Street
 SF BIO
@@ -2732,7 +2621,6 @@ Sidchrome
 Siemens
 Sienna
 Siera Mist
-Sierra
 Sigma Company
 Silly Putty
 Silver Fern Farms
@@ -2746,11 +2634,11 @@ Sin Chew
 Sina
 Singapore Airlines
 Singha
-Singles
 SingTel
 Sino Gold
 Sinopec
 Sirius
+SiriusXM
 Six Apart
 Six Flags
 SK Telecom
@@ -2774,7 +2662,6 @@ SLK
 Slumberland
 Slurpee
 Smacks
-Smart
 Smart Ones
 Smart Start
 Smarties
@@ -2787,10 +2674,10 @@ Smucker's
 Snack Brands Australia
 Snack Pack
 SnackWell's
+Snapchat
 Snapple
 Snappy Tom
 Snickers
-Snow
 Snowy Hydro Limited
 SNS REAAL
 Snuggle
@@ -2801,26 +2688,26 @@ Sodexo
 Soft 'n Gentle
 Soft Batch
 Soft Scrub
+SoftBank
 Softsoap
 Sohu
 Sokenbicha
 Solara
-Sole
-Sonata
+SolarWinds
 Sonera
-Sonic
 Sonicare
 Sony
 Soprole
 Sorento
+SoundCloud
 South Park
 Southern Comfort
 Southern Cross
 Southwest Airlines
 Spa Espirit Group
 Spaceframe Construction & Engineering
+SpaceX
 SpaghettiOs
-SPAM
 Spanx
 Spar Group
 Spar Nord
@@ -2829,7 +2716,7 @@ Spark Notes
 SPC Ardmona
 SPD Bank
 Special K
-Spectra
+Specsavers
 Speed Stick
 Speedo
 Speedo International Limited
@@ -2837,7 +2724,6 @@ Speedwell bicycles
 Spencer
 Spinbrush
 Splenda
-Splice
 Spoler
 Sportage
 Sportmart
@@ -2846,10 +2732,9 @@ Sports Illustrated
 Spotify
 Spray ân Wash
 Springland International
-Sprint
 Sprite
 SQM
-Squirt
+Squarespace
 SRX
 St John
 St. George Bank
@@ -2869,9 +2754,8 @@ Star-Kist
 Starbucks
 Starburst
 StarHub
-State
+Starlink
 State Farm
-Statesman
 Steeden
 Steel Reserve
 Steelback Brewery
@@ -2886,10 +2770,9 @@ Stove Top
 Strabag
 Straits Times
 Strategic Marine
-Streets
 Stri-Dex
-Stride
 STS
+StubHub
 Suave
 Subaru
 Subway
@@ -2906,17 +2789,20 @@ Suncor Energy
 Suncorp-Metway
 Suning
 Sunkist
-Sunlight
 Sunny Delight
 Sunoco
+SunPower
 Sunsilk
+SunTrust
 Sunway City
 Super 8
 Super Bowl
 Super Soaker
 SuperAmerica
+Superdrug
 Supertest Petroleum
 Supervalu
+SurveyMonkey
 Suzano Papel e Celulose
 Suzuki
 Svenska Handelsbanken
@@ -2948,9 +2834,6 @@ Tabasco
 Tabcorp Holdings
 Taco Bell
 Tacoma
-Tagline Development
-Tagline Research
-Taglines and Slogans
 Tahiti Village
 Tahoe
 Taj
@@ -2966,8 +2849,8 @@ Tanishq
 Tanqueray
 Tarax
 Target
-Target Market Focused
 Tarocash
+TaskRabbit
 Taster's Choice
 Tata
 Tatyo
@@ -2975,8 +2858,8 @@ Taurus
 TBS
 TCell
 Tchibo
-TDC
 Team and Concepts Limited
+TeamViewer
 Technicolor
 Teck Cominco
 Tectoy
@@ -3015,7 +2898,6 @@ Textron
 Thai Express
 Thales
 The Buckle
-The HR Department
 The North Face
 The Oriental Bangkok
 The Peninsula
@@ -3045,7 +2927,6 @@ Tide
 Tidy Cats
 Tiffany & Co.
 Tilex
-TIM
 Tim Hortons
 Tim Tam
 Timberland
@@ -3056,7 +2937,6 @@ Tip Top Bakeries
 Tipco
 Tiscali
 Tissot
-Titan
 TiVo
 TJ Maxx
 TJX
@@ -3085,11 +2965,10 @@ Tootsie Roll
 Toronto-Dominion Bank
 Toshiba
 Tostitos
-Total
 Total Linhas AÃ©reas
 Total Peripherals Group
+TotalEnergies
 Totino's
-Town House
 Toy Kingdom
 Toy Story
 Toyota
@@ -3097,15 +2976,15 @@ Toys R Us
 TOZ Rum
 TracFone
 Track7
-Trademark Resources
 Trader Joe's
 Trading Spaces
 Trailblazer
 Trans Canada
-Transcend
+TransferWise
 Transitions Lenses
 TransPerth
 Transportadora de Gas del sur
+TransUnion
 Transurban
 Trapiche Roble
 Trapper Keeper
@@ -3114,13 +2993,11 @@ TraveLodge
 Traynor Amplifiers
 Trend Micro
 Tresemme
-Tribute
-Trident
 TrimSpa
+TripAdvisor
 Triscuits
 Trivial Pursuit
 Trix
-Trojan
 Troller
 Tropicana
 True Value
@@ -3167,7 +3044,6 @@ UGG
 Ugg Boots
 UGL Limited
 Ulsse Nardin
-Ultra
 Ultra Brite
 Ultrapar
 Ultrasone
@@ -3177,6 +3053,7 @@ Under Armour
 UNESCO
 Uni-President
 Unicharm
+UniCredit
 UniCredit Group
 Unilever
 Union Pacific
@@ -3184,6 +3061,7 @@ United Airlines
 United Parcel Service
 United Technologies
 United Way
+UnitedHealth
 UnitedHealth Group
 Universal Music Group
 Universal Studios
@@ -3198,11 +3076,8 @@ USA Today
 USG People
 Usiminas
 USPS
-V05
-V8
 Vacheron Constantin
 Vagisil
-Vale
 Valentino
 Valero Energy
 Valtrex
@@ -3227,7 +3102,6 @@ Vespa
 Vestas
 Veuve Clicquot
 Viacom
-Viagra
 Vichy
 Vicks
 Vicodin
@@ -3243,7 +3117,6 @@ Village Roadshow
 Vina Concha y Toro C.A.
 Vintage 1
 Viohalco
-Viper
 Virgin
 Virgin Atlantic
 Virgin Australia
@@ -3258,7 +3131,6 @@ Vizio
 Vlasic
 Vodafone
 Voestalpine
-Vogue
 Volkswagen
 Voltaren
 Volvic
@@ -3267,7 +3139,6 @@ Von Dutch
 Vonage
 Vopak
 Votorantim
-Voyage
 VTech
 VTR
 Vue
@@ -3310,13 +3181,15 @@ Westmalle
 Westnet
 Westpac New Zealand
 Westvleteren
-Wet
 Wet Ones
+Wetherspoon
+Wetherspoons
+WeWork
 What-cha-ma-call-it
+WhatsApp
 Wheat Thins
 Wheatables
 Wheaties
-Whirlpool
 Whiska's
 Whiskas
 Whitestrips
@@ -3342,7 +3215,6 @@ Wite-Out
 Wizz Fizz
 Wolters Kluwer
 Wonderbra
-Woodland
 Woods Bagot
 Woodside Petroleum
 Woolite
@@ -3363,14 +3235,11 @@ X-Factor
 X-Files
 X-Men
 X3M
-X5
-X6
 Xandros
 Xbox
 XC90
 Xcel Energy
 Xerox
-XF
 XFX
 Xhilaration
 Xigmatek
@@ -3386,7 +3255,6 @@ Yahtzee
 Yamaha
 Yanjing Beer
 Yasmin
-Yellow
 Yellow Pages
 Yellow Tail
 Yili
@@ -3410,15 +3278,13 @@ Zaffari
 Zagori
 Zales Jewelry
 Zamboni
-Zantac
 Zanussi
 Zappos
 Zara
 Zellers
-Zenith
+Zendesk
 Zenon S.A.
 Zespri
-Zeta
 ZEV Markant
 ZIC
 Zimmer
@@ -3427,7 +3293,7 @@ Zip Industries
 Ziploc
 Zippo
 Zodac
-Zoloft
+ZoomInfo
 Zurich
 Zurich Cantonal Bank
 Zyrtec

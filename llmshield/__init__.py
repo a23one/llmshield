@@ -51,7 +51,7 @@ Author:
 from .core import LLMShield
 from .entity_detector import EntityConfig, EntityType
 
-__version__ = "2.0.0"
+__version__ = "2.2.0"
 __all__ = ["LLMShield", "EntityConfig", "EntityType", "__version__"]
 
 

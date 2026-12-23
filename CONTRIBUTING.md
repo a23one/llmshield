@@ -159,6 +159,7 @@ flake8 llmshield/ tests/
 ```python
 from typing import Dict, List, Optional, Tuple
 
+
 class EntityDetector:
     """Detects and classifies sensitive entities in text.
 
@@ -234,6 +235,7 @@ make coverage
 ```python
 import unittest
 from llmshield import LLMShield
+
 
 class TestEntityDetection(unittest.TestCase):
     """Test entity detection functionality."""

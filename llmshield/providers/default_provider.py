@@ -18,7 +18,7 @@ from collections.abc import Callable
 from typing import Any
 
 # Local Imports
-from .base import BaseLLMProvider
+from .base import BaseLLMProvider, has_param, takes_plain_text
 
 
 class DefaultProvider(BaseLLMProvider):
@@ -32,43 +32,17 @@ class DefaultProvider(BaseLLMProvider):
         self, cloaked_text: str, input_param: str, stream: bool, **kwargs
     ) -> tuple[dict[str, Any], bool]:
         """Prepare parameters for generic single message calls."""
-        prepared_kwargs = kwargs.copy()
-
-        # Try to determine the preferred parameter name for this function
-        func_preferred_param = self._get_preferred_param_name()
-
-        # Remove original parameter and add under preferred name
-        prepared_kwargs.pop(input_param, None)
-        prepared_kwargs[func_preferred_param] = cloaked_text
-        prepared_kwargs["stream"] = stream
-
-        return prepared_kwargs, stream
-
-    def prepare_multi_message_params(
-        self, cloaked_messages: list[dict], stream: bool, **kwargs
-    ) -> tuple[dict[str, Any], bool]:
-        """Prepare parameters for generic multi-message calls."""
-        prepared_kwargs = kwargs.copy()
-        prepared_kwargs["messages"] = cloaked_messages
-        prepared_kwargs["stream"] = stream
-
-        return prepared_kwargs, stream
-
-    def _get_preferred_param_name(self) -> str:
-        """Determine the preferred parameter name for this function."""
-        try:
-            # Inspect function parameters to determine preference
-            if hasattr(self.llm_func, "__code__"):
-                varnames = self.llm_func.__code__.co_varnames
-                if "message" in varnames:
-                    return "message"
-                if "prompt" in varnames:
-                    return "prompt"
-        except (AttributeError, TypeError):
-            pass
-
-        # Default fallback
-        return "prompt"
+        if has_param(self.llm_func, "messages") and not takes_plain_text(
+            self.llm_func
+        ):
+            return super().prepare_single_message_params(
+                cloaked_text, input_param, stream, **kwargs
+            )
+        kwargs.pop(input_param, None)
+        text_param = (
+            "message" if has_param(self.llm_func, "message") else "prompt"
+        )
+        return self._add_stream({**kwargs, text_param: cloaked_text}, stream)
 
     @classmethod
     def can_handle(cls, llm_func: Callable) -> bool:
